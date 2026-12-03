@@ -1,6 +1,6 @@
 {
-  "name": "SG Banks — AVWAP · MACD · Stochastic",
-  "short_name": "SG Banks",
+  "name": "SGX Select — AVWAP · MACD · Stochastic",
+  "short_name": "SGX Select",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
