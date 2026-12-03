@@ -1,27 +1,42 @@
 {
-  "_help": "Add a new entry to a bank's 'anchors' list (latest last) when it announces a dividend. The app uses the latest anchor as its default; the scanner uses the latest anchor on or before each scan date.",
+  "_help": "Add a new entry to a stock's 'anchors' list (latest last) when it announces results/dividend. The app uses the latest anchor as its default AVWAP start.",
   "banks": [
     {
-      "sym": "D05.SI",
-      "nm": "DBS",
-      "note": "Ex-dividend 13 Nov 2026 (81¢): that close includes the dividend drop — add back ~0.81 when comparing with AVWAP.",
+      "sym": "Z74.SI",
+      "nm": "Singtel",
       "anchors": [
-        {"date": "2026-08-06", "ev": "2Q26 results — 81¢ (66¢ ord + 15¢ capital return) declared, 6 Aug 2026"},
-        {"date": "2026-11-05", "ev": "3Q26 results — 81¢ (66¢ ord + 15¢ capital return) declared, 5 Nov 2026"}
+        {"date": "2026-11-13", "ev": "1H FY27 results — 9.0¢ interim (7.1¢ core + 1.9¢ VRD) declared, 13 Nov 2026"}
       ]
     },
     {
-      "sym": "O39.SI",
-      "nm": "OCBC",
+      "sym": "C6L.SI",
+      "nm": "SIA",
+      "note": "Ex-dividend 25 Nov 2026 (7¢: 2¢ ordinary + 5¢ special) — add back ~0.07 when comparing with AVWAP.",
       "anchors": [
-        {"date": "2026-08-07", "ev": "1H26 results — 47¢ interim declared, 7 Aug 2026"}
+        {"date": "2026-11-12", "ev": "1H FY26/27 results (released after close 11 Nov) — 2¢ interim + 5¢ special"}
       ]
     },
     {
-      "sym": "U11.SI",
-      "nm": "UOB",
+      "sym": "BN4.SI",
+      "nm": "Keppel",
       "anchors": [
-        {"date": "2026-08-07", "ev": "1H26 results — 88¢ interim declared, 7 Aug 2026"}
+        {"date": "2026-07-30", "ev": "1H26 results — 15¢ interim declared, 30 Jul 2026"}
+      ]
+    },
+    {
+      "sym": "S63.SI",
+      "nm": "ST Eng",
+      "anchors": [
+        {"date": "2026-08-13", "ev": "1H26 results — 5¢ 2Q interim declared, 13 Aug 2026"},
+        {"date": "2026-11-13", "ev": "9M26 update — 5¢ 3Q interim declared, Nov 2026"}
+      ]
+    },
+    {
+      "sym": "S68.SI",
+      "nm": "SGX",
+      "note": "Ex-dividend 30 Oct 2026 (24¢: 11.5¢ final + 12.5¢ additional) — add back ~0.24 when comparing with AVWAP.",
+      "anchors": [
+        {"date": "2026-08-07", "ev": "FY26 results (released after close 6 Aug) — 11.5¢ final + 12.5¢ additional"}
       ]
     }
   ]
