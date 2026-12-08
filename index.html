@@ -145,6 +145,9 @@ table.mx td.pos{color:var(--up)}table.mx td.neg{color:var(--dn)}
 .kz{border-collapse:collapse;font-size:12.5px;margin:4px 0}.kz td,.kz th{padding:4px 9px;border-bottom:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums}
 .kz.pl td,.kz.pl th{text-align:right;white-space:nowrap}.kz th{color:var(--mut);font-weight:500}
 .gnote p{margin:4px 0}
+#histDTbl{border-collapse:collapse;font-size:12.3px;width:100%;min-width:1150px}
+#histDTbl th,#histDTbl td{padding:5px 7px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+#histDTbl th{color:var(--mut);font-weight:500;background:#1c2128}#histDTbl .gl{border-left:2px solid var(--line)}
 </style>
 </head>
 <body>
@@ -730,7 +733,8 @@ function renderBoard(){
     const secChip=SR?chip(`Sector ${SR.nm} · ${SR.play} · #${SR.rank}/${SECT.rows.length} · score ${SR.score} · RS 3M ${SR.rs3>=0?'+':''}${(SR.rs3*100).toFixed(1)}%`,PLAY_CLS[SR.play])+(sm?chip(`vs sector 1M ${(sm.r21-SR.r21)>=0?'+':''}${((sm.r21-SR.r21)*100).toFixed(1)}%`,sm.r21>=SR.r21?'pos':'neg'):''):(SECT?chip('Sector: not in config.json',''):'');
     const regime=`${chip('Weekly '+V.wt.t,V.wt.t==='Up'?'pos':V.wt.t==='Down'?'neg':'amb')}${axChip}${secChip}${V.G4?chip('4-yr channel '+V.G4.pos.toFixed(0)+'% · trend '+moTxt(V.G4),''):''}${G6?chip('6-mo channel '+G6.pos.toFixed(0)+'% · trend '+moTxt(G6),G6.growth>=0?'':'neg'):''}${V.mkt?chip('Market '+(V.mkt.ok?'OK':'weak'),V.mkt.ok?'pos':'neg'):chip('Market filter: data pending','off')}`;
     const setups=['A','C','B'].map(id=>{const x=V.st[id],al=V.allowed.includes(id);
-      return chip(`${x.name}: ${x.ready?'ready':x.forming?(id==='C'?x.detail:'forming'):(id==='C'?x.detail:'—')}${al?'':' (not in this regime)'}`,!al?'off':x.ready?'pos':x.forming?'amb':'')}).join('');
+      return chip(`${x.name}: ${x.ready?'ready':x.forming?(id==='C'?x.detail:'forming'):(id==='C'?x.detail:'—')}${al?'':' (not in this regime)'}`,!al?'off':x.ready?'pos':x.forming?'amb':'')}).join('')
+      +(()=>{const D=setupD2(B,calc(b.sym).A[n],regChannel(B,0.5),regChannel(B,4));return D?chip(`D: ${D.status}${D.status==='BUY'?` ${D.rr1.toFixed(1)}R`:''}`,D2_CLS[D.status])+(D.status==='BUY'?eTag(D):''):''})();
     const conf=V.conf==='yes'?chip('Confirmed','pos'):V.conf==='no'?chip('5-day selling pressure','neg'):chip('Neutral','amb');
     const confTxt=`${conf} <span class="meta">1-day Ask <b class="${f1>=0.5?'pos':'neg'}">${(f1*100).toFixed(0)}%</b> / Bid ${((1-f1)*100).toFixed(0)}% · 5-day Ask ${(V.f5*100).toFixed(0)}% / Bid ${((1-V.f5)*100).toFixed(0)}% · OBV ${V.k.obv_ok?'new 20-session high':'below 20-session high'}</span><div style="margin-top:3px">${emaChip}${crossChip}</div><div>${mChip}</div>`;
     const focus=(V.allowed.find(id=>V.st[id].ready)||V.allowed.find(id=>V.st[id].forming)||V.allowed[0]);
@@ -753,6 +757,7 @@ function renderBoard(){
     <div style="padding:2px 18px 0"><details class="rules"><summary>How the verdict works</summary>
       <ol>
         <li><b>Regime</b> — weekly trend: <span class="pos">Up</span> = close above EMA 13 above EMA 26; <span class="neg">Down</span> = the reverse; otherwise Mixed. Market filter: the STI (SPDR STI ETF, ES3) must close above its weekly EMA 26 for new longs. Sector chip = the stock's sector basket (config.json): RRG quadrant (Leading / Improving / Weakening / Lagging), rank, score and 3-month strength vs the STI; ‘vs sector 1M’ = stock's 1-month return minus its sector's. ADX 14 shows trend strength (&lt;20 no trend, 20–25 emerging, ≥25 trending, ≥40 very strong; arrow = vs 5 bars ago) and direction (+DI vs −DI). The 4-year and 6-month regression channel positions and trends are shown for context (0% = trough line, 50% = trend line, 100% = peak line).</li>
+        <li><b>Setup D</b> (backtested best) — BUY when the close is above EMA21, a support zone sits below and the first resistance is ≥1.5R away; stop = support − 1.5 × ATR. Details and history in the AVWAP vs Channels tab.</li>
         <li><b>Setup</b> — only setups that fit the regime count: <span class="pos">Up</span> → A (AVWAP pullback) and C (momentum); <span class="neg">Down</span> → B (mean reversion at −1σ/−2σ, half size); Mixed → none (watch only).</li>
         <li><b>Confirmation</b> — volume must not show selling pressure (5-day Bid ≥ 60%). 5-day Ask ≥ 50% or OBV at a new 20-session high = confirmed. The 1-day Ask/Bid split is shown for the latest session. Also shown: EMA 8 vs EMA 21 and where the close sits, the latest 8/21 crossover (highlighted if within 10 bars), and MACD 12/26/9 — line vs signal, histogram direction, zero line and any signal cross in the last 10 bars. ADX, EMA and MACD chips are context for your judgement; the verdict rules are unchanged.</li>
         <li><b>Risk</b> — A and B need Target 2 ≥ 1.5R; C uses the 1.5 × ATR initial stop, then a 2 × ATR trail.</li>
@@ -830,6 +835,34 @@ function renderSectors(){
         <p class="meta">Sector baskets are equal-weight and editable in config.json. Daily closes, unadjusted. Verify on your broker terminal before acting.</p></div></div></div>`;
   el.querySelectorAll('#secTbl tbody tr').forEach(r=>r.onclick=()=>{secOpen=r.dataset.n;renderSectors()});
 }
+/* ===== SETUP D v2 — level ladder + trend filter (identical to setup_d in scripts/scan.py) =====
+   BUY when close > EMA21, a support zone sits below, and the first resistance zone gives >= 1.5R,
+   with stop = support-zone low − 1.5 × ATR14. Entry at the close; exit at stop, T1 or after 20 sessions.
+   E-aligned tag: EMA8 > EMA21 > EMA50, EMA8 & EMA21 rising, EMA50 rising (5 days), close > EMA8, MACD histogram rising. */
+const D2_STOP_ATR=1.5,D2_MIN_RR=1.5,D2_MAX_DAYS=20;
+function setupD2(B,a,G6,G4){
+  const n=B.length-1;if(!a||!G6||!G4||n<55)return null;
+  const L=B[n].close,c=B.map(b=>b.close),e8=ema(c,8),e21=ema(c,21),e50=ema(c,50),M=macd(c),at=atr14(B)[n]||L*0.02;
+  const lv=[];[[2,'AVWAP +2σ'],[1,'AVWAP +1σ'],[0,'AVWAP'],[-1,'AVWAP −1σ'],[-2,'AVWAP −2σ']].forEach(([k,t])=>lv.push([a.vw+k*a.sd,t]));
+  const nm={100:'peak',75:'upper',50:'trend line',25:'lower',0:'trough'};
+  [[G6,'6-mo'],[G4,'4-yr']].forEach(([G,t])=>{const v=chanLv(G);[100,75,50,25,0].forEach(k=>lv.push([v[k],`${t} ${k}% (${nm[k]})`]))});
+  lv.sort((x,y)=>y[0]-x[0]);const zones=[];
+  lv.forEach(([v,t])=>{const z=zones[zones.length-1];if(z&&z.lo/v-1<=0.01){z.lo=v;z.lab.push(t)}else zones.push({hi:v,lo:v,lab:[t]})});
+  const inZ=zones.find(z=>L<=z.hi*1.003&&L>=z.lo*0.997);
+  const sup=zones.filter(z=>z.hi<L*0.997||z===inZ).sort((x,y)=>y.hi-x.hi),res=zones.filter(z=>z.lo>L*1.003&&z!==inZ).sort((x,y)=>x.lo-y.lo);
+  const hup=M[n]&&M[n-1]&&M[n].h>M[n-1].h;
+  const e={stack:e8[n]>e21[n]&&e21[n]>e50[n],e8_up:e8[n]>e8[n-1],e21_up:e21[n]>e21[n-1],e50_up:e50[n]>e50[n-5],above_e8:L>e8[n],macd_up:!!hup};
+  const o={above_e21:L>e21[n],e21:e21[n],e8:e8[n],e50:e50[n],e,e_aligned:Object.values(e).every(Boolean),atr:at,S1:sup[0]||null,R1:res[0]||null,R2:res[1]||null};
+  if(sup[0]){const stop=sup[0].lo-D2_STOP_ATR*at;if(stop<L){const rk=L-stop,T1=res[0]?res[0].lo:L+2*rk,T2=res[1]?res[1].lo:(res[0]?null:L+3*rk);
+    Object.assign(o,{entry:L,stop,t1:T1,t2:T2,rk,rr1:(T1-L)/rk,rr2:T2?(T2-L)/rk:null,risk_pct:rk/L*100,t1_lab:res[0]?res[0].lab.join(' + '):'2R (no level above)'})}}
+  if(!o.above_e21){o.status='AVOID';o.why=`Close ${f2(L)} below EMA21 ${f2(e21[n])} — wait for the turn`}
+  else if(o.entry==null){o.status='WAIT';o.why='No support zone below price'}
+  else if(o.rr1<D2_MIN_RR){o.status='WAIT';o.why=`Only ${o.rr1.toFixed(1)}R to first resistance (needs ≥1.5R)`}
+  else{o.status='BUY';o.why='Above EMA21 · support below · ≥1.5R to first resistance'}
+  return o
+}
+const D2_CLS={BUY:'pos',WAIT:'amb',AVOID:'neg'};
+const eTag=d=>d?(d.e_aligned?'<span class="chip pos">E-aligned ✓</span>':`<span class="chip off">E ${Object.values(d.e).filter(Boolean).length}/6</span>`):'';
 /* ===== KEY SUMMARY REPORT (from the level ladder + regression gradients) ===== */
 function levelReport(B,a,G6,G4){
   const n=B.length-1,L=B[n].close,atr=atr14(B)[n]||L*0.02,DAYS=28;               // 4 weeks ≈ 20 sessions ≈ 28 calendar days
@@ -863,26 +896,11 @@ function levelReport(B,a,G6,G4){
   const pz=(p)=>p<0?'below the trough line (oversold vs this channel)':p<25?'near the bottom of the channel (support zone)':p<45?'in the lower half':p<=55?'on the trend line':p<=75?'in the upper half':p<=100?'near the top of the channel (stretched)':'above the peak line (overbought vs this channel)';
   if(G6)loc.push(`6-mo channel position <b>${G6.pos.toFixed(0)}%</b> — ${pz(G6.pos)}.`);
   if(G4)loc.push(`4-yr channel position <b>${G4.pos.toFixed(0)}%</b> — ${pz(G4.pos)}.`);
-  // trade plans
-  const buf=0.5*atr,plan=(label,E,S)=>{if(!S)return null;const stop=S.lo-buf;if(stop>=E)return null;const rk=E-stop;
-    const tg=res.filter(z=>z.lo>E*1.003);const T1=tg[0]?tg[0].lo:E+2*rk,T2=tg[1]?tg[1].lo:(tg[0]?null:E+3*rk);
-    const T1g=tg[0]?tg[0].v4:null;
-    return{label,E,stop,rk,rkPct:rk/E*100,rkAtr:rk/atr,T1,T2,T1g,T1lab:tg[0]?tg[0].lab:'2R (no level above)',T2lab:tg[1]?tg[1].lab:'',rr1:(T1-E)/rk,rr2:T2?(T2-E)/rk:null,rr1g:T1g?(T1g-E)/rk:null}};
-  const plans=[];
-  const pNow=plan('Buy at market (close)',L,S1);if(pNow)plans.push(pNow);
-  if(S1&&S1!==inZ&&S1.hi<L*0.99){const p=plan('Buy on pullback to '+S1.lab,S1.hi,S1);if(p)plans.push(p)}
-  else if(S2){const p=plan('Buy on deeper pullback to '+S2.lab,S2.hi,S2);if(p)plans.push(p)}
-  const best=plans.slice().sort((x,y)=>y.rr1-x.rr1)[0]||null;
-  // verdict
-  const rrOk=best&&best.rr1>=1.5,steep6=m6!=null&&m6<-3;
-  const bp=best?`entry ${f2(best.E)}, stop ${f2(best.stop)}, target ${f2(best.T1)} = ${best.rr1.toFixed(1)}R`:'';
-  let verdict,vc;
-  if(trend[2]==='up'){verdict=rrOk?`Favourable — uptrend; ${best.label.charAt(0).toLowerCase()+best.label.slice(1)} (${bp})`:'Uptrend but reward:risk is thin at current levels — wait for a pullback to support';vc=rrOk?'pos':'amb'}
-  else if(trend[2]==='pullback'){verdict=steep6?`Wait — long-term uptrend intact, but the 6-mo gradient is still falling steeply; let it flatten or let price reclaim the 6-mo trend line / AVWAP before buying${rrOk?'. If you must, best plan: '+bp+' (half size)':''}`:rrOk?`Constructive — ${best.label.charAt(0).toLowerCase()+best.label.slice(1)} (${bp}); smaller size until the 6-mo gradient turns up`:'Pullback in an uptrend, but reward:risk below 1.5R from here — wait for a lower entry';vc=steep6?'amb':rrOk?'pos':'amb'}
-  else if(trend[2]==='down'){verdict='Unfavourable for longs — both gradients falling. Only a small mean-reversion trade at deep support (4-yr trough / AVWAP −2σ) with a tight stop, or stand aside';vc='neg'}
-  else if(trend[2]==='st-down'){verdict=rrOk?`Weak — short-term downtrend with no long-term trend behind it. Only a small trade at support: ${bp}`:'Weak — short-term downtrend, long-term flat, and no good reward:risk from here — stand aside';vc=rrOk?'amb':'neg'}
-  else if(trend[2]==='bounce'){verdict='Counter-trend bounce — short-term targets only (take profit at the first resistance), keep size small';vc='amb'}
-  else{verdict=rrOk?`Range — trade the edges: buy near support, sell near resistance (${bp})`:'Range with no edge at current price — wait for price to reach a channel edge';vc='amb'}
+  // Setup D v2 verdict and plan
+  const D=setupD2(B,a,G6,G4);
+  const vc=D?D2_CLS[D.status]:'amb';
+  const verdict=!D?'Not enough data for Setup D':D.status==='BUY'?`Setup D BUY — entry ${f2(D.entry)} (close), stop ${f2(D.stop)}, target ${f2(D.t1)} = ${D.rr1.toFixed(1)}R${D.e_aligned?' · E-aligned: full size':' · not E-aligned: reduced size'}`
+    :D.status==='WAIT'?`Setup D WAIT — ${D.why}`:`Setup D AVOID — ${D.why}`;
   // gradient effect on targets/supports
   const gNote=[];
   if(G6&&Math.abs(m6)>=0.4)gNote.push(`6-mo lines move ${g6>=0?'up':'down'} about <b>${Math.abs(m6).toFixed(1)}%</b> a month — ${g6<0?'targets on the 6-mo channel get lower and its supports give way over time, so a slow trade loses reward':'its supports rise with time, so a trailing stop can be lifted along the lower lines'}.`);
@@ -890,7 +908,8 @@ function levelReport(B,a,G6,G4){
   gNote.push('AVWAP levels do not slope — they move only as new volume trades.');
   const zTxt=z=>z?`<b>${f2(z.lo)}${z.hi-z.lo>0.005?'–'+f2(z.hi):''}</b> <span class="meta">${z.lab}${z.n>1?' · <span class="amb">confluence ×'+z.n+'</span>':''}</span> <span class="meta">(${((z.mid/L-1)*100).toFixed(1)}%)</span>`:'<span class="meta">none in ladder</span>';
   const rrc=r=>r==null?'—':`<b class="${r>=2?'pos':r>=1.5?'amb':'neg'}">${r.toFixed(1)}R</b>`;
-  const pRows=plans.map(p=>`<tr><td style="text-align:left">${p.label}</td><td>${f2(p.E)}</td><td>${f2(p.stop)} <span class="meta">(−${p.rkPct.toFixed(1)}%, ${p.rkAtr.toFixed(1)}×ATR)</span></td><td>${f2(p.T1)} ${rrc(p.rr1)}${p.T1g!=null&&Math.abs(p.T1g-p.T1)/p.T1>0.003?` <span class="meta">→ ${f2(p.T1g)} in 4 wks (${rrc(p.rr1g).replace(/<[^>]+>/g,'')})</span>`:''}</td><td>${p.T2?f2(p.T2)+' '+rrc(p.rr2):'—'}</td></tr>`).join('');
+    const eNames={stack:'EMA8 > EMA21 > EMA50',e8_up:'EMA8 rising',e21_up:'EMA21 rising',e50_up:'EMA50 rising (5 days)',above_e8:'Close > EMA8',macd_up:'MACD histogram rising'};
+  const eList=D?Object.entries(D.e).map(([k,v])=>`<span class="chip ${v?'pos':'off'}">${v?'✓':'✗'} ${eNames[k]}</span>`).join(''):'';
   return `<div class="rep">
     <h3 style="margin:0 0 6px">Key summary <span class="meta">last close ${B[n].time} · ATR14 ${f2(atr)}</span></h3>
     <div class="repv ${vc}">${verdict}</div>
@@ -902,16 +921,66 @@ function levelReport(B,a,G6,G4){
     <table class="kz"><tr><td class="neg">Resistance 2</td><td>${zTxt(R2)}</td></tr><tr><td class="neg">Resistance 1</td><td>${zTxt(R1)}</td></tr>
       <tr><td><b>Close</b></td><td><b>${f2(L)}</b>${inZ?' <span class="meta">— sitting on '+inZ.lab+'</span>':''}</td></tr>
       <tr><td class="pos">Support 1</td><td>${zTxt(S1)}</td></tr><tr><td class="pos">Support 2</td><td>${zTxt(S2)}</td></tr></table>
-    <div class="sn">4 · Entry, stop &amp; reward:risk</div>
-    ${plans.length?`<div style="overflow-x:auto"><table class="kz pl"><tr><th style="text-align:left">Plan</th><th>Entry</th><th>Stop</th><th>Target 1</th><th>Target 2</th></tr>${pRows}</table></div>`:'<p class="meta">No support level below price in the ladder — no defined stop, so no plan.</p>'}
-    <p class="meta">Stop = 0.5 × ATR below the support zone. Targets = bottom of the next resistance zones (conservative); "→ in 4 wks" = where a channel-line target will be after 4 weeks of the current gradient. Reward:risk: <span class="pos">≥2R good</span> · <span class="amb">1.5–2R acceptable</span> · <span class="neg">&lt;1.5R poor</span>.</p>
-    <div class="sn">5 · Reading the gradient</div>
+    <div class="sn">4 · Setup D — entry, stop &amp; reward:risk</div>
+    ${D?`<table class="kz"><tr><td>Trend filter</td><td class="${D.above_e21?'pos':'neg'}">Close ${f2(L)} ${D.above_e21?'above':'below'} EMA21 ${f2(D.e21)}</td></tr>
+      ${D.entry!=null?`<tr><td>Entry</td><td><b>${f2(D.entry)}</b> <span class="meta">at the close</span></td></tr>
+      <tr><td>Stop</td><td><b>${f2(D.stop)}</b> <span class="meta">= Support 1 low ${f2(D.S1.lo)} − 1.5 × ATR (${f2(D.atr)}) · risk ${D.risk_pct.toFixed(1)}%</span></td></tr>
+      <tr><td>Target 1</td><td><b>${f2(D.t1)}</b> ${rrc(D.rr1)} <span class="meta">${D.t1_lab}</span></td></tr>
+      <tr><td>Target 2</td><td>${D.t2?f2(D.t2)+' '+rrc(D.rr2):'—'}</td></tr>`:'<tr><td>Plan</td><td class="meta">No support zone below price</td></tr>'}
+      <tr><td>Time exit</td><td class="meta">close after 20 sessions if neither stop nor T1 is hit</td></tr></table>
+      <div style="margin:6px 0 2px"><b>E-alignment</b> ${eTag(D)} <span class="meta">— size up when all 6 are true</span></div><div>${eList}</div>`:'<p class="meta">Not enough data.</p>'}
+    <p class="meta">Rules: BUY when the close is above EMA21, a support zone sits below, and the first resistance zone is at least 1.5R away. Stop = bottom of Support 1 − 1.5 × ATR. Reward:risk: <span class="pos">≥2R good</span> · <span class="amb">1.5–2R acceptable</span> · <span class="neg">&lt;1.5R no trade</span>.</p>
+    <div class="sn">5 · Backtest (8 SGX stocks, Jan 2024 – Dec 2026, one trade at a time, 0.2% costs)</div>
+    <table class="kz pl"><tr><th style="text-align:left">Setup</th><th>Trades</th><th>Win</th><th>Avg</th><th>Total</th><th>PF</th><th>Max DD</th></tr>
+      <tr><td style="text-align:left"><b>D v2 — E-aligned</b></td><td>93</td><td>54%</td><td class="pos">+0.52R</td><td>+48.1R</td><td>1.99</td><td>−9.0R</td></tr>
+      <tr><td style="text-align:left"><b>D v2 — all signals</b></td><td>146</td><td>53%</td><td class="pos">+0.44R</td><td>+64.0R</td><td>1.83</td><td>−9.0R</td></tr>
+      <tr><td style="text-align:left">C (momentum)</td><td>140</td><td>45%</td><td class="pos">+0.11R</td><td>+14.7R</td><td>1.26</td><td>−7.6R</td></tr>
+      <tr><td style="text-align:left">A → T2 (trend)</td><td>84</td><td>60%</td><td>+0.02R</td><td>+1.4R</td><td>1.03</td><td>−15.1R</td></tr>
+      <tr><td style="text-align:left">B → T2 (mean reversion)</td><td>121</td><td>48%</td><td class="neg">−0.01R</td><td>−1.3R</td><td>0.98</td><td>−37.7R</td></tr>
+      <tr><td style="text-align:left">D v1 (0.5×ATR stop, retired)</td><td>824</td><td>35%</td><td class="neg">−0.09R</td><td>−76.4R</td><td>0.91</td><td>−111.8R</td></tr>
+      <tr><td style="text-align:left" class="meta">Benchmark: any day above EMA21</td><td>366</td><td>54%</td><td>+0.19R</td><td>+70.1R</td><td>1.41</td><td>−11.4R</td></tr></table>
+    <p class="meta">Stocks: Singtel, SIA, Keppel, ST Eng, SGX, DBS, OCBC, UOB. AVWAP anchored on standardised quarterly dates; rising market for SGX; D v2's stop and filter were chosen after seeing the data, so expect live results to be weaker. On your 5 stocks alone in 2026, D v2 was negative (10 trades, −0.36R avg) — the edge came mostly from the banks and 2024–25. Track live results below before sizing up.</p>
+    <div class="sn">6 · Reading the gradient</div>
     <div class="gnote"><p><b>Gradient (slope).</b> The slope of the regression (50%) trend line, shown as % change per month. Bands: <b>flat</b> within ±0.4% · <b>moderate</b> 0.4–1.5% · <b>steep</b> 1.5–3% · <b>very steep</b> over 3% a month.</p>
     <p><b>Why a steep fall matters for a buy:</b> (1) <b>supports keep dropping</b> — every channel line moves with the gradient, so a support bought today sits lower in a few weeks and the stop is more likely to be hit; (2) <b>targets shrink</b> — a target on the falling 6-mo channel gets lower each week, so a slow trade loses reward (shown as “→ in 4 wks”); (3) <b>sellers still in control</b> — even inside a rising 4-yr channel, a steep 6-mo decline usually has to flatten before a bounce holds (avoid “catching a falling knife”). AVWAP levels do not slope.</p>
-    <p><b>Wait rule:</b> if the 6-mo gradient is falling faster than <b>−3% per month</b>, the summary says <b>Wait</b> even when the 4-yr trend is up. <b>Flattening</b> = the 6-mo gradient easing toward −1.5% and then within ±0.4% a month, or price closing back above the 6-mo trend line or the AVWAP.</p>
-    <p class="meta">These bands and the −3% cut-off are judgement calls, not an industry standard. 6-mo fits are rougher (check R²); the per-month figure is the practical number to watch.</p>
+    <p><b>Gradients are context, not a rule.</b> In the backtest, filtering trades by the 6-mo or 4-yr gradient cut the number of trades without improving results, so Setup D uses the EMA21 filter instead. <b>Flattening</b> = the 6-mo gradient easing toward −1.5% and then within ±0.4% a month.</p>
+    <p class="meta">These bands are judgement calls, not an industry standard. 6-mo fits are rougher (check R²); the per-month figure is the practical number to watch.</p>
     </div>
   </div>`
+}
+/* ===== SETUP D v2 — scan history (saved daily by scripts/scan.py) ===== */
+let histDAll=false;
+function d2Stats(list){ // one position at a time per stock, closed trades only
+  const rows=list.filter(r=>r.d2&&r.d2.status==='BUY').sort((a,b)=>a.sym===b.sym?(a.date<b.date?-1:1):(a.sym<b.sym?-1:1));
+  const busy={},T=[];let open=0;
+  rows.forEach(r=>{const x=r.d2_res;if(!x)return;if(busy[r.sym]&&r.date<=busy[r.sym])return;
+    if(x.res==='open'){open++;busy[r.sym]='9999';return}T.push({r:x.r,e:r.d2.e_aligned});busy[r.sym]=x.date});
+  const f=a=>{const w=a.filter(t=>t.r>0).length,R=a.reduce((s_,t)=>s_+t.r,0);return{n:a.length,w,R,avg:a.length?R/a.length:null}};
+  return{all:f(T),e:f(T.filter(t=>t.e)),ne:f(T.filter(t=>!t.e)),open,signals:rows.length}
+}
+function renderHistoryD(sym){
+  const rows=(SCANS||[]).filter(r=>r.sym===sym&&r.d2).sort((a,b)=>a.date<b.date?1:-1);
+  const nm=(BANKS.find(b=>b.sym===sym)||{}).nm||sym;
+  if(!rows.length)return `<div class="lvlbox" style="margin-top:14px"><h3 style="margin:0">Scan history — Setup D — ${nm}</h3><p class="meta">No Setup D scans yet. Upload the new scripts/scan.py, then run Actions → Update bank data → Run workflow. The first run builds the history back to the first anchor date in config.json.</p></div>`;
+  const fmt=s=>s.n?`${s.n} trades · win <b>${(s.w/s.n*100).toFixed(0)}%</b> · avg <b class="${s.avg>=0?'pos':'neg'}">${s.avg>=0?'+':''}${s.avg.toFixed(2)}R</b> · total ${s.R>=0?'+':''}${s.R.toFixed(1)}R`:'no closed trades yet';
+  const line=(lbl,list)=>{const s=d2Stats(list);return `<b>${lbl}</b>: ${s.signals} BUY days → ${fmt(s.all)}${s.open?` · ${s.open} open`:''}<br><span class="meta" style="margin-left:12px">E-aligned: ${fmt(s.e)} · not E-aligned: ${fmt(s.ne)}</span>`};
+  const all=(SCANS||[]).filter(r=>r.d2&&BANKS.some(b=>b.sym===r.sym));
+  const rc=r=>!r?'<span class="meta">—</span>':r.res==='T1 hit'?`<span class="pos">T1 hit +${r.r.toFixed(2)}R</span> <span class="meta">${r.days}d</span>`:r.res==='stopped'?`<span class="neg">Stopped ${r.r.toFixed(2)}R</span> <span class="meta">${r.days}d</span>`
+    :r.res==='time exit'?`<span class="${r.r>=0?'pos':'neg'}">Time exit ${r.r>=0?'+':''}${r.r.toFixed(2)}R</span>`:`<span class="amb">Open ${r.r>=0?'+':''}${r.r.toFixed(2)}R</span> <span class="meta">${r.days}d</span>`;
+  const show=histDAll?rows:rows.slice(0,15);
+  const body=show.map(r=>{const d=r.d2,n=r.next;
+    return `<tr><td style="text-align:left">${r.date}${r.source==='backfill'?' <span class="meta">bf</span>':''}</td><td><span class="chip ${D2_CLS[d.status]}">${d.status}</span> ${d.status==='BUY'?(d.e_aligned?'<span class="chip pos">E ✓</span>':''):''}</td>
+    <td>${f2(r.close)}</td><td>${d.e21!=null?f2(d.e21):'—'}</td><td>${d.entry!=null?f2(d.entry):'—'}</td><td>${d.stop!=null?f2(d.stop):'—'}</td>
+    <td>${d.t1!=null?f2(d.t1)+` <b class="${d.rr1>=2?'pos':d.rr1>=1.5?'amb':'neg'}">${d.rr1.toFixed(1)}R</b>`:'—'}</td>
+    <td style="text-align:left;white-space:normal;max-width:240px" class="meta">${d.why||''}</td>
+    <td class="gl">${n?`${n.date.slice(5)} · ${f2(n.open)}/${f2(n.high)}/${f2(n.low)}/<b>${f2(n.close)}</b> <span class="${n.chg_pct>=0?'pos':'neg'}">${n.chg_pct>=0?'+':''}${n.chg_pct.toFixed(2)}%</span>`:'<span class="meta">pending</span>'}</td>
+    <td>${d.status==='BUY'?rc(r.d2_res):'<span class="meta">no trade</span>'}</td></tr>`}).join('');
+  return `<div class="lvlbox" style="margin-top:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">Scan history — Setup D — ${nm}</h3>
+      <div><button id="histDMore">${histDAll?'Show latest 15':'Show all '+rows.length}</button> <a href="scan_log.csv" download style="margin-left:8px;color:var(--acc);font-size:12px">⬇ Download CSV</a></div></div>
+    <div class="note" style="margin:6px 0">${line(nm,rows)}<br>${line('All your stocks',all)}</div>
+    <div style="overflow-x:auto"><table id="histDTbl"><thead><tr><th style="text-align:left">Scan date</th><th>Setup D</th><th>Close</th><th>EMA21</th><th>Entry</th><th>Stop</th><th>T1 (R:R)</th><th style="text-align:left">Reason</th><th class="gl">Next day O/H/L/C · Δ%</th><th>Result</th></tr></thead><tbody>${body}</tbody></table></div>
+    <p class="meta">One scan per stock per trading day after the close, using only data up to that day (bf = rebuilt from history). Result (BUY only): enter at the scan close; exit at the stop, at T1, or at the close after 20 sessions (gaps fill at the open; if stop and T1 are touched the same day, the stop counts first). Summary counts one position at a time per stock, so overlapping BUY days are not double-counted. No costs.</p></div>`
 }
 /* ===== AVWAP vs REGRESSION CHANNELS (6-month and 4-year) ===== */
 function chanPos(G,price){const L=G.R.length-1,d=Math.log10(price)-G.fit[L];return d>=0?50+50*d/G.lines[100]:50-50*d/G.lines[0]}
@@ -952,8 +1021,9 @@ function renderLevels(){
         <p><b>AVWAP pos</b> places the AVWAP itself inside each channel. AVWAP near the 50% line = the average holder's cost sits on the trend. AVWAP near 0–25% = cost base sits low in the channel (support zone). Near 75–100% = cost base is stretched.</p>
         <p><b>Confluence</b> lists channel lines within ±1.5% of the AVWAP. Two independent levels at the same price make that zone more important as support or resistance.</p>
         <p><b>Trend /month</b> = gradient of the regression (50%) line, in % per month; <b>R²</b> = how well a straight trend fits (1 = perfect). 6-month = last ~126 sessions; 4-year = last 4 years of daily closes (log scale).</p>
-        <p class="meta">Daily close data, levels as of the last bar. Verify on your broker terminal before acting.</p></div></details></div></div>`;
+        <p class="meta">Daily close data, levels as of the last bar. Verify on your broker terminal before acting.</p></div></details></div></div>${renderHistoryD(lvlSel)}`;
   el.querySelectorAll('#lvlTbl tbody tr').forEach(r=>r.onclick=()=>{lvlSel=r.dataset.s;current=lvlSel;renderLevels()});
+  const hm=document.getElementById('histDMore');if(hm)hm.onclick=()=>{histDAll=!histDAll;renderLevels()};
 }
 function renderSummary(active){
   const el=document.getElementById('summary');el.innerHTML='';
