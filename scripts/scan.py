@@ -1,4 +1,4 @@
-"""Daily scan log for the SGX Select app (Setups A, B, C and D).
+"""Daily scan log for the SGX Select app (Setups A, B, C, D and F).
 
 Reads data.json + config.json, applies the same trading rules as index.html,
 and maintains:
@@ -395,6 +395,79 @@ def d_result(B, i, d):
     return {"res": "open", "r": round((B[-1]["close"] - E) / rk, 2), "days": len(B) - 1 - i}
 
 
+# ---------- Setup F "6-month channel swing" (identical to setupF in index.html) ----------
+F_STOP_ATR, F_MAX_DAYS, F_MIN_BARS = 1.0, 60, 100
+
+
+def f_channels(B):
+    out = [None] * len(B)
+    for i in range(len(B)):
+        g = reg_channel(B[:i + 1], 0.5)
+        if g and len(g["fit"]) >= F_MIN_BARS:
+            out[i] = {"mo": g["mo"], "pos": g["pos"], **{k: g["lv"](k) for k in (0, 25, 50, 75, 100)}}
+    return out
+
+
+def f_walk(B, ch, atr):
+    """Walk forward: when the 6-mo gradient > 0 and close > trough line, rest a buy at today's 25% line for the next session
+    (fills at the open if it gaps below). Stop = trough line at signal - 1 x ATR (fixed). Sell half at the 50% line,
+    the rest at the 75% line (yesterday's lines as resting orders). Time exit after 60 sessions. Stop checked first."""
+    n = len(B); trades = []; state = [None] * n; i = 0
+    while i < n - 1:
+        c = ch[i]
+        if not c or c["mo"] <= 0 or B[i]["close"] <= c[0]:
+            i += 1; continue
+        lim, j = c[25], i + 1; b = B[j]
+        stop = c[0] - F_STOP_ATR * (atr[i] or 0)
+        if b["low"] > lim or b["open"] <= stop:
+            i += 1; continue
+        E = min(b["open"], lim); pos, pnl, half, ex, why = 1.0, 0.0, False, None, None
+        if b["low"] <= stop:
+            pnl, pos, ex, why = (stop - E) / E, 0, j, "stop"
+        state[j] = {"in": pos > 0, "entry": r2(E), "stop": r2(stop), "half": half, "since": B[j]["time"]}
+        k = j + 1
+        while pos > 0 and k < n:
+            bb, y = B[k], ch[k - 1]
+            if bb["low"] <= stop:
+                px = min(bb["open"], stop); pnl += pos * (px - E) / E; pos, ex, why = 0, k, "stop"; break
+            if not half and bb["high"] >= y[50]:
+                px = max(bb["open"], y[50]); pnl += 0.5 * (px - E) / E; pos, half = 0.5, True
+            if half and bb["high"] >= y[75]:
+                px = max(bb["open"], y[75]); pnl += pos * (px - E) / E; pos, ex, why = 0, k, "75% line"; break
+            if k - j >= F_MAX_DAYS:
+                pnl += pos * (bb["close"] - E) / E; pos, ex, why = 0, k, "time"; break
+            state[k] = {"in": True, "entry": r2(E), "stop": r2(stop), "half": half, "since": B[j]["time"]}
+            k += 1
+        if pos > 0:  # still open at the last bar
+            trades.append({"signal": B[i]["time"], "entry_date": B[j]["time"], "entry": r2(E), "stop": r2(stop), "half": half,
+                           "open": True, "pct": round((pnl + pos * (B[-1]["close"] - E) / E) * 100, 2)})
+            break
+        state[ex] = {"in": False, "exit": why, "since": B[j]["time"]}
+        trades.append({"signal": B[i]["time"], "entry_date": B[j]["time"], "entry": r2(E), "stop": r2(stop), "half": half,
+                       "exit_date": B[ex]["time"], "why": why, "pct": round(pnl * 100, 2),
+                       "r": round(pnl * E / (E - stop), 2) if E > stop else None, "days": ex - j})
+        i = ex + 1
+    return trades, state
+
+
+def setup_f_snap(B, ch, atr, state, i):
+    c = ch[i]
+    if not c:
+        return None
+    s = state[i] or {}
+    o = {"mo": round(c["mo"], 2), "pos6": round(c["pos"], 1), "l0": r2(c[0]), "l25": r2(c[25]), "l50": r2(c[50]), "l75": r2(c[75]),
+         "stop": r2(c[0] - F_STOP_ATR * (atr[i] or 0))}
+    if s.get("in"):
+        o.update(status="HOLD", entry=s["entry"], stop=s["stop"], half=s["half"], since=s["since"])
+    elif c["mo"] <= 0:
+        o["status"] = "NO TRADE"
+    elif B[i]["close"] <= c[0]:
+        o["status"] = "NO TRADE"
+    else:
+        o["status"] = "BUY LIMIT"
+    return o
+
+
 def outcome(scan, nb):
     """Grade a scan against the next day's bar (no look-ahead beyond that day)."""
     res = {}
@@ -446,6 +519,9 @@ def main():
         XD = d_context(B, I)
         av_all = {}
         snapD = lambda i, anc_date: setup_d(B, av_all.setdefault(anc_date, avwap(B, anc_date)), i, XD)
+        FCH = f_channels(B); FTR, FST = f_walk(B, FCH, XD["atr"])
+        log.setdefault("f_trades", {})[sym] = FTR
+        snapF = lambda i: setup_f_snap(B, FCH, XD["atr"], FST, i)
         final_idx = [i for i, b in enumerate(B) if bar_is_final(b["time"], now)]
         if not final_idx:
             continue
@@ -470,7 +546,7 @@ def main():
                 continue
             rec = {"date": B[i]["time"], "sym": sym, "nm": bank["nm"], "anchor": anc["date"],
                    "source": "backfill" if args.backfill else ("live" if i == last else "catch-up"),
-                   "scanned_at": now.strftime("%Y-%m-%d %H:%M SGT"), **ev, "c": snapC(i), "d2": snapD(i, anc["date"]),
+                   "scanned_at": now.strftime("%Y-%m-%d %H:%M SGT"), **ev, "c": snapC(i), "d2": snapD(i, anc["date"]), "f": snapF(i),
                    "next": None, "outcome": None}
             log["scans"].append(rec); by_key[key] = rec; added += 1
 
@@ -483,6 +559,8 @@ def main():
             rec.pop("dset", None); rec.pop("dset_res", None)  # Setup D v1 retired
             if s_sym == sym and "d2" not in rec and date in idx and rec.get("anchor"):
                 rec["d2"] = snapD(idx[date], rec["anchor"]); c_added += 1
+            if s_sym == sym and date in idx:
+                rec["f"] = snapF(idx[date])  # Setup F state is path-dependent, so it is refreshed every run
         finB = [b for b in B if bar_is_final(b["time"], now)]
         # 2c) Setup D trade result (derived from later bars; refreshed every run until closed)
         for (date, s_sym), rec in by_key.items():
@@ -525,6 +603,13 @@ def d_cols(d, r):
             r.get("res", ""), "" if r.get("r") is None else r.get("r"), "" if r.get("days") is None else r.get("days"), d.get("why", "")]
 
 
+def f_cols(f):
+    if not f:
+        return [""] * 10
+    return [f["status"], f["mo"], f["pos6"], f["l0"], f["l25"], f["l50"], f["l75"], f["stop"], f.get("entry", ""),
+            "" if "half" not in f else ("Y" if f["half"] else "N")]
+
+
 def write_csv(scans):
     cols = ["date", "nm", "sym", "status", "location_avwap", "momentum_macd", "timing_stoch", "close", "avwap", "dist_pct",
             "minus1sd", "minus2sd", "plus1sd", "plus2sd", "macd_hist", "k", "d", "macd_cross_close", "swing_low", "swing_high",
@@ -534,7 +619,8 @@ def write_csv(scans):
             "C_score", "C_long", "C_adx", "C_pdi", "C_mdi", "C_ema8", "C_ema21", "C_vol5", "C_vol20", "C_updown", "C_obv",
             "C_obv_prev20_high", "C_atr", "C_cross", "C_holding_pct", "C_stop", "C_events",
             "D2_status", "D2_E_aligned", "D2_ema21", "D2_6mo_pct_month", "D2_4yr_pct_month", "D2_entry", "D2_stop", "D2_t1", "D2_rr1",
-            "D2_result", "D2_result_R", "D2_result_days", "D2_reason", "source"]
+            "D2_result", "D2_result_R", "D2_result_days", "D2_reason",
+            "F_status", "F_6mo_pct_month", "F_6mo_pos", "F_trough0", "F_buy25", "F_half50", "F_full75", "F_stop", "F_entry", "F_half_done", "source"]
     with CSV_OUT.open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols)
@@ -552,7 +638,7 @@ def write_csv(scans):
                         nx.get("date", ""), nx.get("open", ""), nx.get("high", ""), nx.get("low", ""), nx.get("close", ""),
                         nx.get("chg_pct", ""), o("A", "triggered"), o("A", "stop_touched"), o("A", "t1_touched"),
                         o("B", "invalidated"), o("B", "stop_touched"), o("B", "t1_touched"),
-                        *c_cols(s.get("c")), *d_cols(s.get("d2"), s.get("d2_res")), s["source"]])
+                        *c_cols(s.get("c")), *d_cols(s.get("d2"), s.get("d2_res")), *f_cols(s.get("f")), s["source"]])
 
 
 if __name__ == "__main__":

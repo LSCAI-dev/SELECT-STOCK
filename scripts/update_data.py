@@ -3,7 +3,7 @@
 Why not plain yfinance: on some runs yfinance's period="1y" request returned
 data that stopped a few sessions short (e.g. ended 13 Nov while Yahoo already
 had 16-17 Nov). This version:
-  1. calls Yahoo's chart API directly for range=5y AND range=5d, and lets the
+  1. calls Yahoo's chart API directly for range=10y AND range=5d, and lets the
      fresher 5-day bars override the 1-year bars by date;
   2. falls back to yfinance with explicit start/end dates if the direct call fails;
   3. merges with the existing data.json so bars are never lost and the file
@@ -24,7 +24,7 @@ SYMBOLS = list(dict.fromkeys([b["sym"] for b in json.loads(CFG.read_text())["ban
 _CFGJ = json.loads(CFG.read_text())
 SECTOR_SYMBOLS = [x for x in dict.fromkeys(s for g in _CFGJ.get("sectors", {}).values() for s in g) if x not in SYMBOLS]
 SECTOR_KEEP_DAYS = 420                      # ~1 year+ of bars for sector-strength members (kept light)
-KEEP_DAYS = 1500                            # ~4 years + buffer kept in data.json (Regression tab needs 4 years)
+KEEP_DAYS = 3700                            # ~10 years kept in data.json (4-yr channel + longer backtests)
 OUT = Path(__file__).resolve().parent.parent / "data.json"
 HOSTS = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
@@ -92,7 +92,7 @@ def main():
     for s in SYMBOLS:
         merged = {r[0]: r for r in old.get(s, [])}        # 1) keep what we already have
         try:
-            merged.update(chart(s, "5y"))                   # 2) 5-year history
+            merged.update(chart(s, "10y"))                  # 2) 10-year history
             merged.update(chart(s, "5d"))                   # 3) freshest bars win
             src = "chart API"
         except Exception as e:
