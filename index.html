@@ -127,6 +127,24 @@ table.mx td.pos{color:var(--up)}table.mx td.neg{color:var(--dn)}
 #ladTbl td:first-child,#ladTbl th:first-child{text-align:left}
 #ladTbl tr.cur td{background:rgba(88,166,255,.14);font-weight:600}
 #ladTbl tr.av td{color:var(--av)}
+.secbar{margin:4px 18px 10px;padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;font-size:12.5px;line-height:1.7}
+.secbar .ttl{font-weight:600;margin-right:6px}.secbar .go{margin-left:8px}
+#secTbl,#secMem{border-collapse:collapse;font-size:12.5px;width:100%}
+#secTbl{min-width:1050px}
+#secTbl th,#secTbl td,#secMem th,#secMem td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+#secTbl th,#secMem th{color:var(--mut);font-weight:500;background:#1c2128}
+#secTbl .gl{border-left:2px solid var(--line)}
+#secTbl tbody tr{cursor:pointer}#secTbl tr.sel td{background:rgba(31,111,235,.12)}
+#secMem tr.cur td{background:rgba(88,166,255,.12)}
+.chip.acc{color:#58a6ff;border-color:rgba(88,166,255,.5)}.secbar .acc,.qtab .acc{color:#58a6ff}
+.qtab{border-collapse:collapse;font-size:12px;margin:4px 0 6px}.qtab td{border:1px solid var(--line);padding:5px 9px}
+.rep{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:12.8px;line-height:1.55}
+.rep ul{margin:4px 0 6px;padding-left:18px}.rep .sn{margin-top:10px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.repv{font-weight:600;font-size:13.5px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.repv.pos{border-color:rgba(38,166,154,.6)}.repv.neg{border-color:rgba(239,83,80,.6)}.repv.amb{border-color:rgba(245,180,0,.6)}
+.kz{border-collapse:collapse;font-size:12.5px;margin:4px 0}.kz td,.kz th{padding:4px 9px;border-bottom:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums}
+.kz.pl td,.kz.pl th{text-align:right;white-space:nowrap}.kz th{color:var(--mut);font-weight:500}
+.gnote p{margin:4px 0}
 </style>
 </head>
 <body>
@@ -144,6 +162,7 @@ table.mx td.pos{color:var(--up)}table.mx td.neg{color:var(--dn)}
   <button data-t="chart">Chart</button>
   <button data-t="trend">Trend &amp; Results</button>
   <button data-t="levels">AVWAP vs Channels</button>
+  <button data-t="sectors">Sectors</button>
 </nav>
 <div class="presets" id="presets" data-tabs="avwap momentum">
   <span class="meta">Chart preset:</span>
@@ -153,6 +172,7 @@ table.mx td.pos{color:var(--up)}table.mx td.neg{color:var(--dn)}
 <div class="summary" id="summary" data-tabs="avwap momentum trend"></div>
 <div data-tabs="overview"><div id="board"></div></div>
 <div data-tabs="levels"><div id="lvl"></div></div>
+<div data-tabs="sectors"><div id="sec"></div></div>
 <div class="main" data-tabs="avwap momentum trend">
   <div class="charts">
     <div data-tabs="avwap momentum"><div class="pane-l" id="lgP"></div><div id="cP"></div>
@@ -181,7 +201,7 @@ table.mx td.pos{color:var(--up)}table.mx td.neg{color:var(--dn)}
       <details class="rules"><summary>How the channel is built</summary>
         <ul>
           <li><b>Window:</b> the most recent 4 years (top chart) and the most recent 6 months (bottom chart) of daily bars. Each channel is fitted separately to its own window.</li>
-          <li><b>50% line:</b> least-squares linear regression of log(close) against time. On the log axis it is a straight line; its slope is a constant % growth rate per year.</li>
+          <li><b>50% line:</b> least-squares linear regression of log(close) against time. On the log axis it is a straight line; its slope (gradient) is a constant % change per month.</li>
           <li><b>100% line:</b> parallel to the regression line, shifted up until it touches the highest peak (the daily high furthest above the regression line, measured on the log scale).</li>
           <li><b>0% line:</b> parallel, shifted down until it touches the lowest trough (the daily low furthest below the regression line).</li>
           <li><b>75%</b> = halfway between 50% and 100%; <b>25%</b> = halfway between 0% and 50% (halfway on the log scale).</li>
@@ -323,6 +343,7 @@ function applyConfig(cfg){
   BANKS=cfg.banks.map(b=>{const a=b.anchors[b.anchors.length-1];return {sym:b.sym,nm:b.nm,note:b.note||'',anchor:a.date,ev:a.ev}});
   BANKS.forEach(b=>{anchors[b.sym]=b.anchor;try{const s=localStorage.getItem('anc_'+b.sym);if(s)anchors[b.sym]=s}catch(e){}});
 }
+const moTxt=(G,d=1)=>(G.mo>=0?'+':'')+G.mo.toFixed(d)+'%/mo';
 const sgt = iso => new Date(iso).toLocaleString('en-SG',{timeZone:'Asia/Singapore',dateStyle:'medium',timeStyle:'short'})+' SGT';
 const anchors = {};
 
@@ -584,7 +605,8 @@ function regChannel(B,years=4){
   const lv=(k,i)=>10**(fit[i]+lines[k]);
   const L=n-1,dev=Math.log10(R[L].close)-fit[L],pos=dev>=0?50+50*dev/up:50-50*dev/dn;
   const res=y.reduce((s_,v,i)=>s_+(v-fit[i])**2,0),r2=1-res/syy;
-  return{R,i0,fit,lines,lv,pos,r2,growth:(10**(b*365.25)-1)*100,peak:R[iu],trough:R[idn],years:(x[L])/365.25}
+  const growth=(10**(b*365.25)-1)*100;
+  return{R,i0,fit,lines,lv,pos,r2,growth,mo:(10**(b*365.25/12)-1)*100,peak:R[iu],trough:R[idn],years:(x[L])/365.25}
 }
 /* ===== SETUP C SCAN HISTORY (from scans.json "c" field) ===== */
 let histCAll=false;
@@ -704,10 +726,12 @@ function renderBoard(){
       const hTxt=h3?'hist rising 3 bars':d3?'hist falling 3 bars':mm.h>mq.h?'hist rising':'hist falling';
       mChip=chip(`MACD ${mm.m>=mm.s?'above':'below'} signal · ${hTxt} · ${mm.m>=0?'above':'below'} zero`,mm.m>=mm.s&&mm.h>=mq.h?'pos':mm.m<mm.s&&mm.h<mq.h?'neg':'amb')
         +(mx?chip(`MACD ${mx.up?'bullish':'bearish'} cross ${mx.ago===0?'today':mx.ago+' bar'+(mx.ago>1?'s':'')+' ago'}`,mx.up?'pos':'neg'):'')}
-    const regime=`${chip('Weekly '+V.wt.t,V.wt.t==='Up'?'pos':V.wt.t==='Down'?'neg':'amb')}${axChip}${V.G4?chip('4-yr channel '+V.G4.pos.toFixed(0)+'% · trend '+(V.G4.growth>=0?'+':'')+V.G4.growth.toFixed(0)+'%/yr',''):''}${G6?chip('6-mo channel '+G6.pos.toFixed(0)+'% · trend '+(G6.growth>=0?'+':'')+G6.growth.toFixed(0)+'%/yr',G6.growth>=0?'':'neg'):''}${V.mkt?chip('Market '+(V.mkt.ok?'OK':'weak'),V.mkt.ok?'pos':'neg'):chip('Market filter: data pending','off')}`;
+    const SR=sectorOf(b.sym),sm=SR&&SR.mem.find(m=>m.s===b.sym);
+    const secChip=SR?chip(`Sector ${SR.nm} · ${SR.play} · #${SR.rank}/${SECT.rows.length} · score ${SR.score} · RS 3M ${SR.rs3>=0?'+':''}${(SR.rs3*100).toFixed(1)}%`,PLAY_CLS[SR.play])+(sm?chip(`vs sector 1M ${(sm.r21-SR.r21)>=0?'+':''}${((sm.r21-SR.r21)*100).toFixed(1)}%`,sm.r21>=SR.r21?'pos':'neg'):''):(SECT?chip('Sector: not in config.json',''):'');
+    const regime=`${chip('Weekly '+V.wt.t,V.wt.t==='Up'?'pos':V.wt.t==='Down'?'neg':'amb')}${axChip}${secChip}${V.G4?chip('4-yr channel '+V.G4.pos.toFixed(0)+'% · trend '+moTxt(V.G4),''):''}${G6?chip('6-mo channel '+G6.pos.toFixed(0)+'% · trend '+moTxt(G6),G6.growth>=0?'':'neg'):''}${V.mkt?chip('Market '+(V.mkt.ok?'OK':'weak'),V.mkt.ok?'pos':'neg'):chip('Market filter: data pending','off')}`;
     const setups=['A','C','B'].map(id=>{const x=V.st[id],al=V.allowed.includes(id);
       return chip(`${x.name}: ${x.ready?'ready':x.forming?(id==='C'?x.detail:'forming'):(id==='C'?x.detail:'—')}${al?'':' (not in this regime)'}`,!al?'off':x.ready?'pos':x.forming?'amb':'')}).join('');
-    const conf=V.conf==='yes'?chip('Confirmed','pos'):V.conf==='no'?chip('Selling pressure','neg'):chip('Neutral','amb');
+    const conf=V.conf==='yes'?chip('Confirmed','pos'):V.conf==='no'?chip('5-day selling pressure','neg'):chip('Neutral','amb');
     const confTxt=`${conf} <span class="meta">1-day Ask <b class="${f1>=0.5?'pos':'neg'}">${(f1*100).toFixed(0)}%</b> / Bid ${((1-f1)*100).toFixed(0)}% · 5-day Ask ${(V.f5*100).toFixed(0)}% / Bid ${((1-V.f5)*100).toFixed(0)}% · OBV ${V.k.obv_ok?'new 20-session high':'below 20-session high'}</span><div style="margin-top:3px">${emaChip}${crossChip}</div><div>${mChip}</div>`;
     const focus=(V.allowed.find(id=>V.st[id].ready)||V.allowed.find(id=>V.st[id].forming)||V.allowed[0]);
     let risk='<span class="meta">No setup in play</span>';
@@ -725,17 +749,169 @@ function renderBoard(){
       <div class="vstep"><div class="num">4</div><div><div class="ttl">Risk</div>${risk}</div></div>
       ${alerts.length?`<div class="warn">${alerts.join('<br>')}</div>`:''}
       <div class="vbtns"><button class="go" data-s="${b.sym}" data-t="${pre}">Chart ›</button><button class="go" data-s="${b.sym}" data-t="trend">Trend &amp; Results ›</button><button class="go" data-s="${b.sym}" data-t="levels">AVWAP vs Channels ›</button></div></div>`}).join('');
-  el.innerHTML=`<div class="vgrid">${cards}</div>
+  el.innerHTML=`${sectorBanner()}<div class="vgrid">${cards}</div>
     <div style="padding:2px 18px 0"><details class="rules"><summary>How the verdict works</summary>
       <ol>
-        <li><b>Regime</b> — weekly trend: <span class="pos">Up</span> = close above EMA 13 above EMA 26; <span class="neg">Down</span> = the reverse; otherwise Mixed. Market filter: the STI (SPDR STI ETF, ES3) must close above its weekly EMA 26 for new longs. ADX 14 shows trend strength (&lt;20 no trend, 20–25 emerging, ≥25 trending, ≥40 very strong; arrow = vs 5 bars ago) and direction (+DI vs −DI). The 4-year and 6-month regression channel positions and trends are shown for context (0% = trough line, 50% = trend line, 100% = peak line).</li>
+        <li><b>Regime</b> — weekly trend: <span class="pos">Up</span> = close above EMA 13 above EMA 26; <span class="neg">Down</span> = the reverse; otherwise Mixed. Market filter: the STI (SPDR STI ETF, ES3) must close above its weekly EMA 26 for new longs. Sector chip = the stock's sector basket (config.json): RRG quadrant (Leading / Improving / Weakening / Lagging), rank, score and 3-month strength vs the STI; ‘vs sector 1M’ = stock's 1-month return minus its sector's. ADX 14 shows trend strength (&lt;20 no trend, 20–25 emerging, ≥25 trending, ≥40 very strong; arrow = vs 5 bars ago) and direction (+DI vs −DI). The 4-year and 6-month regression channel positions and trends are shown for context (0% = trough line, 50% = trend line, 100% = peak line).</li>
         <li><b>Setup</b> — only setups that fit the regime count: <span class="pos">Up</span> → A (AVWAP pullback) and C (momentum); <span class="neg">Down</span> → B (mean reversion at −1σ/−2σ, half size); Mixed → none (watch only).</li>
         <li><b>Confirmation</b> — volume must not show selling pressure (5-day Bid ≥ 60%). 5-day Ask ≥ 50% or OBV at a new 20-session high = confirmed. The 1-day Ask/Bid split is shown for the latest session. Also shown: EMA 8 vs EMA 21 and where the close sits, the latest 8/21 crossover (highlighted if within 10 bars), and MACD 12/26/9 — line vs signal, histogram direction, zero line and any signal cross in the last 10 bars. ADX, EMA and MACD chips are context for your judgement; the verdict rules are unchanged.</li>
         <li><b>Risk</b> — A and B need Target 2 ≥ 1.5R; C uses the 1.5 × ATR initial stop, then a 2 × ATR trail.</li>
       </ol>
       <p><b>Verdicts:</b> <span class="pos">BUY SETUP</span> = an allowed setup is ready and passes 3 and 4 · <span class="amb">WATCH</span> = forming, or ready but blocked by the market filter, volume or reward:risk · <span class="neg">NO TRADE</span> = nothing allowed is forming · <span class="pos">HOLDING</span> = a Setup C position is open.</p>
       <p class="meta">Daily close data, rules-based screen only. Verify on your broker terminal before acting.</p></details></div>`;
-  el.querySelectorAll('button.go').forEach(x=>x.onclick=()=>{current=x.dataset.s;try{localStorage.setItem('bank',current)}catch(e){};setTab(x.dataset.t)});
+  el.querySelectorAll('button.go').forEach(x=>x.onclick=()=>{if(x.dataset.s)current=x.dataset.s;try{localStorage.setItem('bank',current)}catch(e){};setTab(x.dataset.t)});
+}
+/* ===== SECTORS: equal-weight sector baskets from config.json, strength vs the STI ETF (ES3) ===== */
+let SEC={},SECTORS={},SECT=null,secOpen=null;
+const rawOf=s=>RAW[s]||SEC[s]||null;
+const pctS=(x,d=1)=>x==null||!isFinite(x)?'—':`<span class="${x>=0?'pos':'neg'}">${x>=0?'+':''}${(x*100).toFixed(d)}%</span>`;
+const PLAY_CLS={'Leading':'pos','Improving':'acc','Weakening':'amb','Lagging':'neg'};
+function computeSectors(){
+  const names=Object.keys(SECTORS);if(!names.length)return null;
+  const allSyms=[...new Set(names.flatMap(k=>Object.keys(SECTORS[k])))];
+  const cmap={};allSyms.forEach(s=>{const R=rawOf(s);if(!R||R.length<70)return;cmap[s]=new Map(R.map(r=>[r[0],r[4]]))});
+  const mk=rawOf('ES3.SI'),useMk=mk&&mk.length>80;
+  let cal;if(useMk)cal=mk.map(r=>r[0]);else{const u=new Set();Object.keys(cmap).forEach(s=>cmap[s].forEach((_,t)=>u.add(t)));cal=[...u].sort((a,b)=>a-b)}
+  cal=cal.slice(-260);if(cal.length<70)return null;
+  const idxOf=syms=>{const o=[100];for(let i=1;i<cal.length;i++){let sm=0,c=0;syms.forEach(s=>{const m=cmap[s],a=m.get(cal[i-1]),b=m.get(cal[i]);if(a&&b){sm+=b/a-1;c++}});o.push(o[i-1]*(1+(c?sm/c:0)))}return o};
+  let bench;if(useMk){const m=new Map(mk.map(r=>[r[0],r[4]]));let last=null;bench=cal.map(t=>{const v=m.get(t);if(v!=null)last=v;return last})}else bench=idxOf(Object.keys(cmap));
+  const n=cal.length-1,ret=(a,k)=>n-k>=0&&a[n-k]?a[n]/a[n-k]-1:null;
+  const b5=ret(bench,5),b21=ret(bench,21),b63=ret(bench,63);
+  const rows=names.map(nm=>{
+    const mem=Object.keys(SECTORS[nm]).filter(s=>cmap[s]);if(!mem.length)return null;
+    const I=idxOf(mem),e21=ema(I,21),e50=ema(I,50),rs=I.map((v,i)=>v/bench[i]);
+    const r5=ret(I,5),r21=ret(I,21),r63=ret(I,63),rs1=r21-b21,rs3=r63-b63,mom=rs[n]/rs[n-10]-1;
+    const trend=I[n]>e21[n]&&e21[n]>e50[n]?'Up':I[n]<e21[n]&&e21[n]<e50[n]?'Down':'Mixed';
+    const ms=mem.map(s=>{const R=rawOf(s),cl=R.map(r=>r[4]),e=ema(cl,21),k=cl.length-1,rr=j=>k-j>=0?cl[k]/cl[k-j]-1:null;
+      return{s,nm:SECTORS[nm][s],c:cl[k],r5:rr(5),r21:rr(21),r63:rr(63),above:cl[k]>e[k],last:day(R[k][0]),mine:BANKS.some(b=>b.sym===s)}});
+    const missing=Object.keys(SECTORS[nm]).filter(s=>!cmap[s]);
+    const breadth=ms.filter(x=>x.above).length/ms.length;
+    const quad=rs3>0?(mom>0?'Leading':'Weakening'):(mom>0?'Improving':'Lagging');
+    const play=quad;
+    return{nm,mem:ms,missing,I,rs,r5,r21,r63,rs1,rs3,mom,trend,breadth,quad,play}}).filter(Boolean);
+  ['rs1','rs3','mom','breadth'].forEach(key=>{const v=rows.map(r=>r[key]);rows.forEach(r=>{r['p_'+key]=rows.length>1?v.filter(x=>x<r[key]).length/(rows.length-1):0.5})});
+  rows.forEach(r=>r.score=Math.round(100*(r.p_rs1+r.p_rs3+r.p_mom+r.p_breadth)/4));
+  rows.sort((a,b)=>b.score-a.score);rows.forEach((r,i)=>r.rank=i+1);
+  return{rows,bench:useMk?'STI ETF (ES3)':'equal-weight average of all baskets',asOf:day(cal[n]),b5,b21,b63}
+}
+function sectorOf(sym){return SECT?SECT.rows.find(r=>r.mem.some(m=>m.s===sym))||null:null}
+function sectorBanner(){
+  if(!SECT)return '';
+  const by=p=>SECT.rows.filter(r=>r.play===p).map(r=>`<b>${r.nm}</b>`).join(', ')||'<span class="meta">none</span>';
+  return `<div class="secbar"><span class="ttl">Sectors</span> <span class="pos">Leading (in play):</span> ${by('Leading')} · <span class="acc">Improving (next up):</span> ${by('Improving')} · <span class="amb">Weakening:</span> ${by('Weakening')} · <span class="neg">Lagging:</span> ${by('Lagging')} <button class="go" data-t="sectors">Sectors ›</button></div>`
+}
+function renderSectors(){
+  const el=document.getElementById('sec');
+  if(!SECT){el.innerHTML='<p class="meta" style="padding:10px 18px">No sector data yet. Upload the new config.json and update_data.py, then run Actions → Update bank data → Run workflow.</p>';return}
+  if(!secOpen){const mine=sectorOf(current);secOpen=mine?mine.nm:SECT.rows[0].nm}
+  const spark=I=>{const v=I.slice(-63),mn=Math.min(...v),mx=Math.max(...v),w=90,h=22;return `<svg width="${w}" height="${h}"><polyline fill="none" stroke="${v[v.length-1]>=v[0]?'#26a69a':'#ef5350'}" stroke-width="1.5" points="${v.map((x,i)=>`${(i/(v.length-1)*w).toFixed(1)},${(h-2-(x-mn)/((mx-mn)||1)*(h-4)).toFixed(1)}`).join(' ')}"/></svg>`};
+  const rows=SECT.rows.map(r=>`<tr data-n="${r.nm}"${r.nm===secOpen?' class="sel"':''}><td>${r.rank}</td><td style="text-align:left"><b>${r.nm}</b>${r.mem.some(m=>m.mine)?' <span class="chip">your stock</span>':''}</td>
+    <td><b>${r.score}</b></td><td style="text-align:left"><span class="chip ${PLAY_CLS[r.play]}">${r.play}</span></td>
+    <td>${pctS(r.r5)}</td><td>${pctS(r.r21)}</td><td>${pctS(r.r63)}</td><td class="gl">${pctS(r.rs1)}</td><td>${pctS(r.rs3)}</td><td>${pctS(r.mom)}</td>
+    <td class="${r.trend==='Up'?'pos':r.trend==='Down'?'neg':'amb'}">${r.trend}</td><td>${(r.breadth*100).toFixed(0)}% <span class="meta">(${r.mem.filter(m=>m.above).length}/${r.mem.length})</span></td><td>${spark(r.I)}</td></tr>`).join('');
+  const S=SECT.rows.find(r=>r.nm===secOpen);
+  const mem=S.mem.slice().sort((a,b)=>(b.r21||0)-(a.r21||0)).map(m=>`<tr${m.mine?' class="cur"':''}><td style="text-align:left"><b>${m.nm}</b> <span class="meta">${m.s.replace('.SI','')}</span>${m.mine?' <span class="chip">yours</span>':''}</td><td>${f2(m.c)}</td><td>${pctS(m.r5)}</td><td>${pctS(m.r21)}</td><td>${pctS(m.r63)}</td><td>${pctS(m.r21-S.r21)}</td><td class="${m.above?'pos':'neg'}">${m.above?'Above':'Below'}</td><td class="meta">${m.last}</td></tr>`).join('');
+  el.innerHTML=`<div style="padding:4px 18px">
+    ${sectorBanner().replace(/<button class="go"[^<]*<\/button>/,'')}
+    <div class="tw" style="overflow-x:auto;margin-top:8px"><table id="secTbl"><thead><tr><th>#</th><th style="text-align:left">Sector (equal-weight)</th><th>Score</th><th style="text-align:left">Status</th><th>1W</th><th>1M</th><th>3M</th><th class="gl">RS 1M</th><th>RS 3M</th><th>RS mom 10d</th><th>Trend</th><th>Breadth &gt; EMA21</th><th>3M</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div style="display:grid;grid-template-columns:minmax(0,720px) 1fr;gap:14px;margin-top:12px;align-items:start">
+      <div class="lvlbox"><h3 style="margin:0 0 6px">${S.nm} <span class="meta">members · click a sector row to switch</span></h3>
+        <table id="secMem"><thead><tr><th style="text-align:left">Stock</th><th>Close</th><th>1W</th><th>1M</th><th>3M</th><th>vs sector 1M</th><th>vs EMA21</th><th>Last bar</th></tr></thead><tbody>${mem}</tbody></table>
+        ${S.missing.length?`<p class="meta">No data yet for: ${S.missing.map(s=>s.replace('.SI','')).join(', ')}</p>`:''}</div>
+      <div class="note">
+        <p><b>Benchmark:</b> ${SECT.bench} — 1W ${pctS(SECT.b5)}, 1M ${pctS(SECT.b21)}, 3M ${pctS(SECT.b63)}. Last bar ${SECT.asOf}.</p>
+        <p><b>RS 1M / 3M</b> = sector return minus benchmark return. <b>RS mom 10d</b> = change in the sector/benchmark ratio over 10 sessions (rising = gaining strength).</p>
+        <p><b>Status</b> — the 4 standard Relative Rotation Graph (RRG) quadrants, based on strength vs the STI:</p>
+        <table class="qtab"><tr><td></td><td class="meta">Gaining now (RS mom ↑)</td><td class="meta">Losing now (RS mom ↓)</td></tr>
+          <tr><td class="meta">Beating STI over 3M</td><td class="pos"><b>Leading</b> — in play</td><td class="amb"><b>Weakening</b> — losing steam</td></tr>
+          <tr><td class="meta">Lagging STI over 3M</td><td class="acc"><b>Improving</b> — next up</td><td class="neg"><b>Lagging</b> — avoid</td></tr></table>
+        <p class="meta">Sectors usually rotate clockwise: Improving → Leading → Weakening → Lagging. Check the Trend column too — a Leading sector in a Down trend is only falling less than the STI.</p>
+        <p><b>Score</b> 0–100 = average rank across RS 1M, RS 3M, RS momentum and breadth. <b>Trend</b>: Up = sector index above EMA21 above EMA50.</p>
+        <p class="meta">Sector baskets are equal-weight and editable in config.json. Daily closes, unadjusted. Verify on your broker terminal before acting.</p></div></div></div>`;
+  el.querySelectorAll('#secTbl tbody tr').forEach(r=>r.onclick=()=>{secOpen=r.dataset.n;renderSectors()});
+}
+/* ===== KEY SUMMARY REPORT (from the level ladder + regression gradients) ===== */
+function levelReport(B,a,G6,G4){
+  const n=B.length-1,L=B[n].close,atr=atr14(B)[n]||L*0.02,DAYS=28;               // 4 weeks ≈ 20 sessions ≈ 28 calendar days
+  const drift=g=>g==null?0:Math.pow(1+g/100,DAYS/365.25)-1;                        // channel lines move with the regression gradient
+  const lv=[];
+  if(a){[[2,'AVWAP +2σ'],[1,'AVWAP +1σ'],[0,'AVWAP'],[-1,'AVWAP −1σ'],[-2,'AVWAP −2σ']].forEach(([k,t])=>lv.push({t,v:a.vw+k*a.sd,src:'av',g:null}))}
+  const nm={100:'peak',75:'upper',50:'trend line',25:'lower',0:'trough'};
+  [[G6,'6-mo','6m'],[G4,'4-yr','4y']].forEach(([G,t,s])=>{if(!G)return;const v=chanLv(G);[100,75,50,25,0].forEach(k=>lv.push({t:`${t} ${k}% (${nm[k]})`,v:v[k],src:s,g:G.growth}))});
+  lv.forEach(x=>x.v4=x.g==null?x.v:x.v*(1+drift(x.g)));
+  lv.sort((x,y)=>y.v-x.v);
+  // cluster levels within 1% of each other into zones (confluence)
+  const zones=[];lv.forEach(x=>{const z=zones[zones.length-1];if(z&&z.lo/x.v-1<=0.01){z.lo=x.v;z.items.push(x)}else zones.push({hi:x.v,lo:x.v,items:[x]})});
+  zones.forEach(z=>{z.mid=(z.hi+z.lo)/2;z.lab=z.items.map(x=>x.t).join(' + ');z.n=z.items.length;z.v4=z.items.reduce((s_,x)=>s_+x.v4,0)/z.n});
+  const inZ=zones.find(z=>L<=z.hi*1.003&&L>=z.lo*0.997);
+  const sup=zones.filter(z=>z.hi<L*0.997||z===inZ).sort((x,y)=>y.hi-x.hi);
+  const res=zones.filter(z=>z.lo>L*1.003&&z!==inZ).sort((x,y)=>x.lo-y.lo);
+  const S1=sup[0]||null,S2=sup[1]||null,R1=res[0]||null,R2=res[1]||null;
+  // trend from gradients
+  const g6=G6?G6.growth:null,g4=G4?G4.growth:null,m6=G6?G6.mo:null,m4=G4?G4.mo:null,sgn=m=>m==null?0:m>0.4?1:m<-0.4?-1:0;
+  const slopeTxt=(G,lbl,mon)=>{if(!G)return `${lbl}: not enough data`;const m=G.mo,am=Math.abs(m),st=am<0.4?'flat':am<1.5?'moderate':am<3?'steep':'very steep',rel=G.r2>=0.7?'reliable fit':G.r2>=0.4?'moderate fit':'weak fit — noisy, treat lines loosely';
+    const L=G.R.length-1,now=10**G.fit[L],then=10**G.fit[0],nxt=now*(1+m/100);
+    return `<b>${lbl}</b> gradient <b class="${m>=0?'pos':'neg'}">${m>=0?'+':''}${m.toFixed(1)}% per month</b> (${st}${am<0.4?'':m>=0?' up':' down'}) · R² ${G.r2.toFixed(2)} (${rel})<br><span class="meta">Trend line ${f2(then)} (${G.R[0].time}) → <b>${f2(now)}</b> now → ≈ ${f2(nxt)} in 1 month if the gradient holds</span>`};
+  const t4=sgn(m4),t6=sgn(m6);
+  const trend=t4>0&&t6>0?['Uptrend — long and short-term gradients both rising','pos','up']:t4>0&&t6<0?['Pullback inside a long-term uptrend — 6-mo gradient falling, 4-yr rising','amb','pullback']
+    :t4<0&&t6>0?['Bounce inside a long-term downtrend — 6-mo rising, 4-yr falling','amb','bounce']:t4<0&&t6<0?['Downtrend — both gradients falling','neg','down']
+    :t4>0?['Long-term uptrend, short-term flat (consolidation)','amb','flat-up']:t4<0?['Long-term downtrend, short-term flat (basing?)','amb','flat-down']
+    :t6<0?['Short-term downtrend — 6-mo gradient falling, 4-yr flat','neg','st-down']:t6>0?['Short-term uptrend — 6-mo gradient rising, 4-yr flat','amb','st-up']:['Sideways — no clear gradient','amb','flat'];
+  // price location
+  const loc=[];
+  if(a){const d=(L/a.vw-1)*100;loc.push(`Close ${f2(L)} is <b class="${d>=0?'pos':'neg'}">${d>=0?'+':''}${d.toFixed(1)}%</b> ${d>=0?'above':'below'} AVWAP ${f2(a.vw)} — ${d>=0?'the average holder since the anchor is in profit; AVWAP is support below':'the average holder since the anchor is under water; AVWAP is overhead resistance (supply)'}.`)}
+  const pz=(p)=>p<0?'below the trough line (oversold vs this channel)':p<25?'near the bottom of the channel (support zone)':p<45?'in the lower half':p<=55?'on the trend line':p<=75?'in the upper half':p<=100?'near the top of the channel (stretched)':'above the peak line (overbought vs this channel)';
+  if(G6)loc.push(`6-mo channel position <b>${G6.pos.toFixed(0)}%</b> — ${pz(G6.pos)}.`);
+  if(G4)loc.push(`4-yr channel position <b>${G4.pos.toFixed(0)}%</b> — ${pz(G4.pos)}.`);
+  // trade plans
+  const buf=0.5*atr,plan=(label,E,S)=>{if(!S)return null;const stop=S.lo-buf;if(stop>=E)return null;const rk=E-stop;
+    const tg=res.filter(z=>z.lo>E*1.003);const T1=tg[0]?tg[0].lo:E+2*rk,T2=tg[1]?tg[1].lo:(tg[0]?null:E+3*rk);
+    const T1g=tg[0]?tg[0].v4:null;
+    return{label,E,stop,rk,rkPct:rk/E*100,rkAtr:rk/atr,T1,T2,T1g,T1lab:tg[0]?tg[0].lab:'2R (no level above)',T2lab:tg[1]?tg[1].lab:'',rr1:(T1-E)/rk,rr2:T2?(T2-E)/rk:null,rr1g:T1g?(T1g-E)/rk:null}};
+  const plans=[];
+  const pNow=plan('Buy at market (close)',L,S1);if(pNow)plans.push(pNow);
+  if(S1&&S1!==inZ&&S1.hi<L*0.99){const p=plan('Buy on pullback to '+S1.lab,S1.hi,S1);if(p)plans.push(p)}
+  else if(S2){const p=plan('Buy on deeper pullback to '+S2.lab,S2.hi,S2);if(p)plans.push(p)}
+  const best=plans.slice().sort((x,y)=>y.rr1-x.rr1)[0]||null;
+  // verdict
+  const rrOk=best&&best.rr1>=1.5,steep6=m6!=null&&m6<-3;
+  const bp=best?`entry ${f2(best.E)}, stop ${f2(best.stop)}, target ${f2(best.T1)} = ${best.rr1.toFixed(1)}R`:'';
+  let verdict,vc;
+  if(trend[2]==='up'){verdict=rrOk?`Favourable — uptrend; ${best.label.charAt(0).toLowerCase()+best.label.slice(1)} (${bp})`:'Uptrend but reward:risk is thin at current levels — wait for a pullback to support';vc=rrOk?'pos':'amb'}
+  else if(trend[2]==='pullback'){verdict=steep6?`Wait — long-term uptrend intact, but the 6-mo gradient is still falling steeply; let it flatten or let price reclaim the 6-mo trend line / AVWAP before buying${rrOk?'. If you must, best plan: '+bp+' (half size)':''}`:rrOk?`Constructive — ${best.label.charAt(0).toLowerCase()+best.label.slice(1)} (${bp}); smaller size until the 6-mo gradient turns up`:'Pullback in an uptrend, but reward:risk below 1.5R from here — wait for a lower entry';vc=steep6?'amb':rrOk?'pos':'amb'}
+  else if(trend[2]==='down'){verdict='Unfavourable for longs — both gradients falling. Only a small mean-reversion trade at deep support (4-yr trough / AVWAP −2σ) with a tight stop, or stand aside';vc='neg'}
+  else if(trend[2]==='st-down'){verdict=rrOk?`Weak — short-term downtrend with no long-term trend behind it. Only a small trade at support: ${bp}`:'Weak — short-term downtrend, long-term flat, and no good reward:risk from here — stand aside';vc=rrOk?'amb':'neg'}
+  else if(trend[2]==='bounce'){verdict='Counter-trend bounce — short-term targets only (take profit at the first resistance), keep size small';vc='amb'}
+  else{verdict=rrOk?`Range — trade the edges: buy near support, sell near resistance (${bp})`:'Range with no edge at current price — wait for price to reach a channel edge';vc='amb'}
+  // gradient effect on targets/supports
+  const gNote=[];
+  if(G6&&Math.abs(m6)>=0.4)gNote.push(`6-mo lines move ${g6>=0?'up':'down'} about <b>${Math.abs(m6).toFixed(1)}%</b> a month — ${g6<0?'targets on the 6-mo channel get lower and its supports give way over time, so a slow trade loses reward':'its supports rise with time, so a trailing stop can be lifted along the lower lines'}.`);
+  if(G4&&Math.abs(m4)>=0.4)gNote.push(`4-yr lines move ${g4>=0?'up':'down'} about <b>${Math.abs(m4).toFixed(1)}%</b> a month.`);
+  gNote.push('AVWAP levels do not slope — they move only as new volume trades.');
+  const zTxt=z=>z?`<b>${f2(z.lo)}${z.hi-z.lo>0.005?'–'+f2(z.hi):''}</b> <span class="meta">${z.lab}${z.n>1?' · <span class="amb">confluence ×'+z.n+'</span>':''}</span> <span class="meta">(${((z.mid/L-1)*100).toFixed(1)}%)</span>`:'<span class="meta">none in ladder</span>';
+  const rrc=r=>r==null?'—':`<b class="${r>=2?'pos':r>=1.5?'amb':'neg'}">${r.toFixed(1)}R</b>`;
+  const pRows=plans.map(p=>`<tr><td style="text-align:left">${p.label}</td><td>${f2(p.E)}</td><td>${f2(p.stop)} <span class="meta">(−${p.rkPct.toFixed(1)}%, ${p.rkAtr.toFixed(1)}×ATR)</span></td><td>${f2(p.T1)} ${rrc(p.rr1)}${p.T1g!=null&&Math.abs(p.T1g-p.T1)/p.T1>0.003?` <span class="meta">→ ${f2(p.T1g)} in 4 wks (${rrc(p.rr1g).replace(/<[^>]+>/g,'')})</span>`:''}</td><td>${p.T2?f2(p.T2)+' '+rrc(p.rr2):'—'}</td></tr>`).join('');
+  return `<div class="rep">
+    <h3 style="margin:0 0 6px">Key summary <span class="meta">last close ${B[n].time} · ATR14 ${f2(atr)}</span></h3>
+    <div class="repv ${vc}">${verdict}</div>
+    <div class="sn">1 · Trend &amp; gradient</div>
+    <div class="${trend[1]}" style="font-weight:600">${trend[0]}</div>
+    <ul><li>${slopeTxt(G4,'4-yr')}</li><li>${slopeTxt(G6,'6-mo')}</li>${gNote.map(x=>`<li>${x}</li>`).join('')}</ul>
+    <div class="sn">2 · Price location</div><ul>${loc.map(x=>`<li>${x}</li>`).join('')}</ul>
+    <div class="sn">3 · Nearest levels</div>
+    <table class="kz"><tr><td class="neg">Resistance 2</td><td>${zTxt(R2)}</td></tr><tr><td class="neg">Resistance 1</td><td>${zTxt(R1)}</td></tr>
+      <tr><td><b>Close</b></td><td><b>${f2(L)}</b>${inZ?' <span class="meta">— sitting on '+inZ.lab+'</span>':''}</td></tr>
+      <tr><td class="pos">Support 1</td><td>${zTxt(S1)}</td></tr><tr><td class="pos">Support 2</td><td>${zTxt(S2)}</td></tr></table>
+    <div class="sn">4 · Entry, stop &amp; reward:risk</div>
+    ${plans.length?`<div style="overflow-x:auto"><table class="kz pl"><tr><th style="text-align:left">Plan</th><th>Entry</th><th>Stop</th><th>Target 1</th><th>Target 2</th></tr>${pRows}</table></div>`:'<p class="meta">No support level below price in the ladder — no defined stop, so no plan.</p>'}
+    <p class="meta">Stop = 0.5 × ATR below the support zone. Targets = bottom of the next resistance zones (conservative); "→ in 4 wks" = where a channel-line target will be after 4 weeks of the current gradient. Reward:risk: <span class="pos">≥2R good</span> · <span class="amb">1.5–2R acceptable</span> · <span class="neg">&lt;1.5R poor</span>.</p>
+    <div class="sn">5 · Reading the gradient</div>
+    <div class="gnote"><p><b>Gradient (slope).</b> The slope of the regression (50%) trend line, shown as % change per month. Bands: <b>flat</b> within ±0.4% · <b>moderate</b> 0.4–1.5% · <b>steep</b> 1.5–3% · <b>very steep</b> over 3% a month.</p>
+    <p><b>Why a steep fall matters for a buy:</b> (1) <b>supports keep dropping</b> — every channel line moves with the gradient, so a support bought today sits lower in a few weeks and the stop is more likely to be hit; (2) <b>targets shrink</b> — a target on the falling 6-mo channel gets lower each week, so a slow trade loses reward (shown as “→ in 4 wks”); (3) <b>sellers still in control</b> — even inside a rising 4-yr channel, a steep 6-mo decline usually has to flatten before a bounce holds (avoid “catching a falling knife”). AVWAP levels do not slope.</p>
+    <p><b>Wait rule:</b> if the 6-mo gradient is falling faster than <b>−3% per month</b>, the summary says <b>Wait</b> even when the 4-yr trend is up. <b>Flattening</b> = the 6-mo gradient easing toward −1.5% and then within ±0.4% a month, or price closing back above the 6-mo trend line or the AVWAP.</p>
+    <p class="meta">These bands and the −3% cut-off are judgement calls, not an industry standard. 6-mo fits are rougher (check R²); the per-month figure is the practical number to watch.</p>
+    </div>
+  </div>`
 }
 /* ===== AVWAP vs REGRESSION CHANNELS (6-month and 4-year) ===== */
 function chanPos(G,price){const L=G.R.length-1,d=Math.log10(price)-G.fit[L];return d>=0?50+50*d/G.lines[100]:50-50*d/G.lines[0]}
@@ -745,11 +921,11 @@ function renderLevels(){
   const el=document.getElementById('lvl');if(!lvlSel||!BANKS.some(b=>b.sym===lvlSel))lvlSel=current;
   const pc=(v,base)=>{const x=(v/base-1)*100;return `<span class="${x>=0?'pos':'neg'}">${x>=0?'+':''}${x.toFixed(1)}%</span>`};
   const pp=p=>p==null?'—':`<b class="${p>=75?'neg':p<=25?'pos':''}">${p.toFixed(0)}%</b>`;
-  const tr=g=>`<span class="${g>=0?'pos':'neg'}">${g>=0?'+':''}${g.toFixed(1)}%</span>`;
+  const tr=g=>`<span class="${g>=0?'pos':'neg'}">${g>=0?'+':''}${g.toFixed(2)}%</span>`;
   const rows=BANKS.map(b=>{
     const B=bars(b.sym),n=B.length-1,L=B[n],A=avwap(B,anchors[b.sym]),a=A[n],G6=regChannel(B,0.5),G4=regChannel(B,4);
     const grp=G=>{if(!G||!a)return '<td class="gl meta" colspan="7" style="text-align:center">—</td>';const v=chanLv(G);
-      return `<td class="gl">${tr(G.growth)}</td><td>${G.r2.toFixed(2)}</td><td>${f2(v[0])}</td><td>${f2(v[50])}</td><td>${f2(v[100])}</td><td>${pp(G.pos)}</td><td>${pp(chanPos(G,a.vw))}</td>`};
+      return `<td class="gl">${tr(G.mo)}</td><td>${G.r2.toFixed(2)}</td><td>${f2(v[0])}</td><td>${f2(v[50])}</td><td>${f2(v[100])}</td><td>${pp(G.pos)}</td><td>${pp(chanPos(G,a.vw))}</td>`};
     const conf=[];if(a)[[G6,'6m'],[G4,'4y']].forEach(([G,t])=>{if(!G)return;const v=chanLv(G);[0,25,50,75,100].forEach(k=>{if(Math.abs(v[k]/a.vw-1)<=0.015)conf.push(`${t} ${k}%`)})});
     return `<tr data-s="${b.sym}"${b.sym===lvlSel?' class="sel"':''}><td><b>${b.nm}</b> <span class="meta">${b.sym.replace('.SI','')}</span></td><td>${f2(L.close)}</td>
       <td class="gl">${a?f2(a.vw):'—'} <span class="meta">(${anchors[b.sym].slice(2)})</span></td><td>${a?f2(a.vw-a.sd)+' – '+f2(a.vw+a.sd):'—'}</td><td>${a?pc(L.close,a.vw):'—'}</td>
@@ -766,17 +942,17 @@ function renderLevels(){
   el.innerHTML=`<div class="tw" style="overflow-x:auto"><table id="lvlTbl"><thead>
     <tr><th rowspan="2">Stock</th><th rowspan="2">Close</th><th class="grp" colspan="3">AVWAP</th><th class="grp" colspan="7">6-month regression channel</th><th class="grp" colspan="7">4-year regression channel</th><th class="grp" rowspan="2" style="text-align:left">Channel lines within ±1.5% of AVWAP</th></tr>
     <tr><th class="gl">AVWAP (anchor)</th><th>±1σ band</th><th>Close vs AVWAP</th>
-      <th class="gl">Trend /yr</th><th>R²</th><th>0% trough</th><th>50% trend</th><th>100% peak</th><th>Close pos</th><th>AVWAP pos</th>
-      <th class="gl">Trend /yr</th><th>R²</th><th>0% trough</th><th>50% trend</th><th>100% peak</th><th>Close pos</th><th>AVWAP pos</th></tr></thead>
+      <th class="gl">Trend /month</th><th>R²</th><th>0% trough</th><th>50% trend</th><th>100% peak</th><th>Close pos</th><th>AVWAP pos</th>
+      <th class="gl">Trend /month</th><th>R²</th><th>0% trough</th><th>50% trend</th><th>100% peak</th><th>Close pos</th><th>AVWAP pos</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
     <div style="display:grid;grid-template-columns:minmax(0,560px) 1fr;gap:14px;margin-top:12px;align-items:start">
       <div class="lvlbox"><h3 style="margin:0 0 6px">Level ladder — ${b.nm} <span class="meta">${lvlSel.replace('.SI','')} · click a row above to switch</span></h3><table id="ladTbl"><thead><tr><th>Level</th><th>Price</th><th>vs close</th></tr></thead><tbody>${lad}</tbody></table></div>
-      <div class="note">
+      <div>${levelReport(B,a,G6,G4)}<details class="rules" style="margin-top:10px"><summary>How to read the table and ladder</summary><div class="note">
         <p><b>How to read it.</b> <b>Pos</b> = where a price sits in the channel: 0% = trough line, 50% = regression (trend) line, 100% = peak line. Values below 0% or above 100% mean the price is outside the channel.</p>
         <p><b>AVWAP pos</b> places the AVWAP itself inside each channel. AVWAP near the 50% line = the average holder's cost sits on the trend. AVWAP near 0–25% = cost base sits low in the channel (support zone). Near 75–100% = cost base is stretched.</p>
         <p><b>Confluence</b> lists channel lines within ±1.5% of the AVWAP. Two independent levels at the same price make that zone more important as support or resistance.</p>
-        <p><b>Trend /yr</b> = growth rate of the regression line; <b>R²</b> = how well a straight trend fits (1 = perfect). 6-month = last ~126 sessions; 4-year = last 4 years of daily closes (log scale).</p>
-        <p class="meta">Daily close data, levels as of the last bar. Verify on your broker terminal before acting.</p></div></div>`;
+        <p><b>Trend /month</b> = gradient of the regression (50%) line, in % per month; <b>R²</b> = how well a straight trend fits (1 = perfect). 6-month = last ~126 sessions; 4-year = last 4 years of daily closes (log scale).</p>
+        <p class="meta">Daily close data, levels as of the last bar. Verify on your broker terminal before acting.</p></div></details></div></div>`;
   el.querySelectorAll('#lvlTbl tbody tr').forEach(r=>r.onclick=()=>{lvlSel=r.dataset.s;current=lvlSel;renderLevels()});
 }
 function renderSummary(active){
@@ -818,6 +994,7 @@ show=function(sym){
   charts.forEach(c=>c.remove());charts=[];wcharts.forEach(c=>c.remove());wcharts=[];
   if(TAB==='overview'){renderSummary(sym);renderBoard();renderHistory(sym);return}
   if(TAB==='levels'){lvlSel=sym;renderLevels();return}
+  if(TAB==='sectors'){renderSectors();return}
   const AV=TAB==='avwap',MO=TAB==='momentum';
   if(TAB==='trend'){
     const B=bars(sym),W=document.querySelector('.charts').clientWidth-12;
@@ -845,7 +1022,7 @@ show=function(sym){
       document.getElementById(boxId).innerHTML=`<div class="status amb">Channel position ${G.pos.toFixed(0)}%</div>
         <table style="margin-top:8px">${rows.join('')}</table>
         <table style="margin-top:8px"><tr><td>Window</td><td>${G.R[0].time} → ${G.R[n].time} (${years>=1?G.years.toFixed(1)+' yrs':(G.years*12).toFixed(1)+' months'})</td></tr>
-        <tr><td>Trend growth</td><td>${G.growth>=0?'+':''}${G.growth.toFixed(1)}% / yr</td></tr>
+        <tr><td>Trend gradient</td><td>${moTxt(G,2)}</td></tr>
         <tr><td>R² (fit)</td><td>${G.r2.toFixed(2)}</td></tr>
         <tr><td>Peak touch</td><td>${G.peak.time} · H ${f2(G.peak.high)}</td></tr>
         <tr><td>Trough touch</td><td>${G.trough.time} · L ${f2(G.trough.low)}</td></tr></table>
@@ -998,8 +1175,8 @@ document.getElementById('foot').innerHTML='Source: Yahoo Finance chart API (quer
 let current='Z74.SI';try{current=localStorage.getItem('bank')||current}catch(e){}
 /* ===== TABS: overview · avwap (Setups A & B) · momentum (Setup C) · weekly ===== */
 /* Tabs: Today (overview) · Chart (preset: avwap = Pullback, momentum = Momentum) · Trend & Results (trend) */
-const MODES=['overview','avwap','momentum','trend','levels'];
-const HASH={'':'overview',today:'overview',overview:'overview',chart:null,pullback:'avwap',avwap:'avwap',momentum:'momentum',trend:'trend',weekly:'trend',regression:'trend',levels:'levels'};
+const MODES=['overview','avwap','momentum','trend','levels','sectors'];
+const HASH={'':'overview',today:'overview',overview:'overview',chart:null,pullback:'avwap',avwap:'avwap',momentum:'momentum',trend:'trend',weekly:'trend',regression:'trend',levels:'levels',sectors:'sectors'};
 let PRESET='avwap';try{PRESET=localStorage.getItem('preset')||'avwap'}catch(e){}
 const fromHash=()=>{const h=location.hash.slice(1);const m=HASH[h];return h==='chart'?PRESET:(m===undefined?'overview':m)};
 let TAB=fromHash();
@@ -1039,7 +1216,7 @@ async function loadData(){
   const st=document.getElementById('asof');st.textContent='Loading data…';
   try{
     const [cfg,j,sc,dl]=await Promise.all([getJSON('config.json'),getJSON('data.json'),getJSON('scans.json',true),getJSON('delta.json',true).catch(()=>null)]);
-    applyConfig(cfg);RAW=j.symbols;DELTA=dl;SCANS=(sc&&sc.scans)||[];
+    applyConfig(cfg);RAW=j.symbols;SEC=j.sector_symbols||{};SECTORS=cfg.sectors||{};SECT=null;try{SECT=computeSectors()}catch(e){console.error('sectors',e)}DELTA=dl;SCANS=(sc&&sc.scans)||[];
     if(!BANKS.some(b=>b.sym===current))current=BANKS[0].sym;
     const last=day(Math.max(...Object.values(RAW).map(a=>a[a.length-1][0])));
     st.textContent=`Data: ${j.source||'Yahoo Finance'} · last bar ${last} · updated ${sgt(j.updated)}${sc?` · scan log ${SCANS.length} records`:''}`;
