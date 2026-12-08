@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 CFG = Path(__file__).resolve().parent.parent / "config.json"
-SYMBOLS = [b["sym"] for b in json.loads(CFG.read_text())["banks"]]
+SYMBOLS = list(dict.fromkeys([b["sym"] for b in json.loads(CFG.read_text())["banks"]] + ["ES3.SI"]))  # stocks in config.json + SPDR STI ETF (market filter)
 KEEP_DAYS = 1500                            # ~4 years + buffer kept in data.json (Regression tab needs 4 years)
 OUT = Path(__file__).resolve().parent.parent / "data.json"
 HOSTS = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]
