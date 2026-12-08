@@ -1,4 +1,4 @@
-"""Daily scan log for the SG banks app.
+"""Daily scan log for the SGX Select app (Setups A, B, C and D).
 
 Reads data.json + config.json, applies the same trading rules as index.html,
 and maintains:
@@ -280,6 +280,121 @@ def setup_c(B, I):
     return snap
 
 
+# ---------- Setup D "AVWAP vs Channels" (identical to levelReport in index.html) ----------
+from datetime import date as _date
+
+
+def _days(t):
+    return _date.fromisoformat(t).toordinal()
+
+
+def reg_channel(B, years):
+    """Log-linear regression channel over the last `years` of B (B ends at the scan bar)."""
+    if not B:
+        return None
+    last = _days(B[-1]["time"]); frm = last - years * 365.25
+    i0 = next((i for i, b in enumerate(B) if _days(b["time"]) >= frm), 0)
+    R = B[i0:]; n = len(R)
+    if n < 30:
+        return None
+    t0 = _days(R[0]["time"])
+    x = [_days(r["time"]) - t0 for r in R]; y = [math.log10(r["close"]) for r in R]
+    mx, my = sum(x) / n, sum(y) / n
+    sxy = sum((a - mx) * (b - my) for a, b in zip(x, y)); sxx = sum((a - mx) ** 2 for a in x); syy = sum((b - my) ** 2 for b in y)
+    b = sxy / sxx; a = my - b * mx; fit = [a + b * v for v in x]
+    up = max(math.log10(r["high"]) - f for r, f in zip(R, fit)); dn = min(math.log10(r["low"]) - f for r, f in zip(R, fit))
+    lines = {100: up, 75: up / 2, 50: 0, 25: dn / 2, 0: dn}
+    L = n - 1; dev = math.log10(R[L]["close"]) - fit[L]
+    pos = 50 + 50 * dev / up if dev >= 0 else 50 - 50 * dev / dn
+    res = sum((v - f) ** 2 for v, f in zip(y, fit))
+    return {"fit": fit, "lines": lines, "L": L, "pos": pos, "r2": 1 - res / syy if syy else 0,
+            "growth": (10 ** (b * 365.25) - 1) * 100, "mo": (10 ** (b * 365.25 / 12) - 1) * 100,
+            "lv": lambda k: 10 ** (fit[L] + lines[k])}
+
+
+D_STOP_ATR, D_MIN_RR, D_MAX_DAYS = 1.5, 1.5, 20
+
+
+def d_context(B, I):
+    """Per-bar inputs for Setup D v2 and the E-alignment tag."""
+    c = [b["close"] for b in B]
+    return {"e8": ema(c, 8), "e21": ema(c, 21), "e50": ema(c, 50), "atr": atr14(B),
+            "h": [m["h"] if m else None for m in I["M"]]}
+
+
+def setup_d(B, A, i, X):
+    """Setup D v2 — AVWAP vs Channels level ladder (identical to setupD2 in index.html), data up to bar i only.
+    BUY when close > EMA21, a support zone sits below, and the first resistance zone gives >= 1.5R
+    with stop = support-zone low - 1.5 x ATR. Entry at the close."""
+    Bi = B[:i + 1]; L = Bi[-1]["close"]; a = A[i]
+    G6, G4 = reg_channel(Bi, 0.5), reg_channel(Bi, 4)
+    e8, e21, e50, h = X["e8"], X["e21"], X["e50"], X["h"]
+    if a is None or G6 is None or G4 is None or i < 5:
+        return None
+    at = X["atr"][i] or L * 0.02
+    lv = [(a["vw"] + k * a["sd"], t) for k, t in ((2, "AVWAP +2σ"), (1, "AVWAP +1σ"), (0, "AVWAP"), (-1, "AVWAP −1σ"), (-2, "AVWAP −2σ"))]
+    nm = {100: "peak", 75: "upper", 50: "trend line", 25: "lower", 0: "trough"}
+    for G, t in ((G6, "6-mo"), (G4, "4-yr")):
+        for k in (100, 75, 50, 25, 0):
+            lv.append((G["lv"](k), f"{t} {k}% ({nm[k]})"))
+    lv.sort(key=lambda x: -x[0])
+    zones = []
+    for v, t in lv:
+        if zones and zones[-1]["lo"] / v - 1 <= 0.01:
+            zones[-1]["lo"] = v; zones[-1]["lab"].append(t)
+        else:
+            zones.append({"hi": v, "lo": v, "lab": [t]})
+    inZ = next((z for z in zones if z["lo"] * 0.997 <= L <= z["hi"] * 1.003), None)
+    sup = sorted([z for z in zones if z["hi"] < L * 0.997 or z is inZ], key=lambda z: -z["hi"])
+    res = sorted([z for z in zones if z["lo"] > L * 1.003 and z is not inZ], key=lambda z: z["lo"])
+    hup = h[i] is not None and h[i - 1] is not None and h[i] > h[i - 1]
+    ech = {"stack": e8[i] > e21[i] > e50[i], "e8_up": e8[i] > e8[i - 1], "e21_up": e21[i] > e21[i - 1],
+           "e50_up": e50[i] > e50[i - 5], "above_e8": L > e8[i], "macd_up": hup}
+    out = {"v": 2, "above_e21": L > e21[i], "e21": r2(e21[i]), "e_aligned": all(ech.values()), "e": ech,
+           "m6": round(G6["mo"], 2), "m4": round(G4["mo"], 2), "pos6": round(G6["pos"], 1), "pos4": round(G4["pos"], 1),
+           "atr": round(at, 3), "s1": r2(sup[0]["lo"]) if sup else None, "s1_lab": " + ".join(sup[0]["lab"]) if sup else None,
+           "r1": r2(res[0]["lo"]) if res else None}
+    plan = None
+    if sup:
+        stop = sup[0]["lo"] - D_STOP_ATR * at
+        if stop < L:
+            rk = L - stop
+            T1 = res[0]["lo"] if res else L + 2 * rk
+            T2 = res[1]["lo"] if len(res) > 1 else (None if res else L + 3 * rk)
+            plan = {"entry": r2(L), "stop": r2(stop), "t1": r2(T1), "t2": r2(T2) if T2 else None,
+                    "t1_lab": " + ".join(res[0]["lab"]) if res else "2R (no level above)",
+                    "rr1": round((T1 - L) / rk, 2), "rr2": round((T2 - L) / rk, 2) if T2 else None, "risk_pct": round(rk / L * 100, 2)}
+    out.update(plan or {})
+    if not out["above_e21"]:
+        out["status"] = "AVOID"; out["why"] = "Close below EMA21 — wait for the turn"
+    elif not plan:
+        out["status"] = "WAIT"; out["why"] = "No support zone below price"
+    elif plan["rr1"] < D_MIN_RR:
+        out["status"] = "WAIT"; out["why"] = f"Reward:risk {plan['rr1']:.1f}R < 1.5R to first resistance"
+    else:
+        out["status"] = "BUY"; out["why"] = "Above EMA21, support below, ≥1.5R to first resistance"
+    return out
+
+
+def d_result(B, i, d):
+    """BUY at the scan close; exit at stop (gap: open), T1 (gap: open) or the close after 20 sessions.
+    Stop is assumed hit first when stop and T1 are touched on the same day (conservative). No costs."""
+    if not d or d.get("status") != "BUY":
+        return None
+    E, S, T = d["entry"], d["stop"], d["t1"]; rk = E - S
+    if rk <= 0:
+        return None
+    for j in range(i + 1, min(len(B), i + 1 + D_MAX_DAYS)):
+        b = B[j]
+        if b["low"] <= S:
+            px = min(S, b["open"]); return {"res": "stopped", "r": round((px - E) / rk, 2), "days": j - i, "date": b["time"], "exit": r2(px)}
+        if b["high"] >= T:
+            px = max(T, b["open"]); return {"res": "T1 hit", "r": round((px - E) / rk, 2), "days": j - i, "date": b["time"], "exit": r2(px)}
+    if len(B) - 1 - i >= D_MAX_DAYS:
+        b = B[i + D_MAX_DAYS]; return {"res": "time exit", "r": round((b["close"] - E) / rk, 2), "days": D_MAX_DAYS, "date": b["time"], "exit": r2(b["close"])}
+    return {"res": "open", "r": round((B[-1]["close"] - E) / rk, 2), "days": len(B) - 1 - i}
+
+
 def outcome(scan, nb):
     """Grade a scan against the next day's bar (no look-ahead beyond that day)."""
     res = {}
@@ -328,12 +443,16 @@ def main():
         B = [{"time": iso(r[0]), "open": r[1], "high": r[2], "low": r[3], "close": r[4], "volume": r[5]} for r in data[sym]]
         I = indicators(B)
         snapC = setup_c(B, I)
+        XD = d_context(B, I)
+        av_all = {}
+        snapD = lambda i, anc_date: setup_d(B, av_all.setdefault(anc_date, avwap(B, anc_date)), i, XD)
         final_idx = [i for i, b in enumerate(B) if bar_is_final(b["time"], now)]
         if not final_idx:
             continue
         last = final_idx[-1]
         # normal run: catch up on any of the last 5 final bars missing from the log (e.g. a missed run)
-        span = args.backfill if args.backfill else 5
+        have = sum(1 for (_, s_sym) in by_key if s_sym == sym)
+        span = args.backfill if args.backfill else (250 if have < 60 else 5)  # first run for a new stock: build ~1 year of history
         targets = range(max(30, last - span + 1), last + 1)
         av_cache = {}
 
@@ -351,7 +470,8 @@ def main():
                 continue
             rec = {"date": B[i]["time"], "sym": sym, "nm": bank["nm"], "anchor": anc["date"],
                    "source": "backfill" if args.backfill else ("live" if i == last else "catch-up"),
-                   "scanned_at": now.strftime("%Y-%m-%d %H:%M SGT"), **ev, "c": snapC(i), "next": None, "outcome": None}
+                   "scanned_at": now.strftime("%Y-%m-%d %H:%M SGT"), **ev, "c": snapC(i), "d2": snapD(i, anc["date"]),
+                   "next": None, "outcome": None}
             log["scans"].append(rec); by_key[key] = rec; added += 1
 
         # 2) fill next-day prices once (only empty slots, only final bars)
@@ -360,6 +480,14 @@ def main():
         for (date, s_sym), rec in by_key.items():
             if s_sym == sym and "c" not in rec and date in idx:
                 rec["c"] = snapC(idx[date]); c_added += 1
+            rec.pop("dset", None); rec.pop("dset_res", None)  # Setup D v1 retired
+            if s_sym == sym and "d2" not in rec and date in idx and rec.get("anchor"):
+                rec["d2"] = snapD(idx[date], rec["anchor"]); c_added += 1
+        finB = [b for b in B if bar_is_final(b["time"], now)]
+        # 2c) Setup D trade result (derived from later bars; refreshed every run until closed)
+        for (date, s_sym), rec in by_key.items():
+            if s_sym == sym and rec.get("d2") and date in idx:
+                rec["d2_res"] = d_result(finB, idx[date], rec["d2"]) if idx[date] < len(finB) else None
         for (date, s_sym), rec in by_key.items():
             if s_sym != sym or rec.get("next") or date not in idx:
                 continue
@@ -376,7 +504,7 @@ def main():
     log["updated"] = now.strftime("%Y-%m-%dT%H:%M:%S+08:00")
     SCANS.write_text(json.dumps(log, separators=(",", ":")))
     write_csv(log["scans"])
-    print(f"scans.json: {len(log['scans'])} records ({added} added, {filled} next-day fills, {c_added} Setup C fills)")
+    print(f"scans.json: {len(log['scans'])} records ({added} added, {filled} next-day fills, {c_added} Setup C/D fills)")
 
 
 def c_cols(c):
@@ -388,6 +516,15 @@ def c_cols(c):
             c["udr"], c["obv"], c["obv_hi"], c["atr"], c["cross"] or "", p.get("hold", 0) if p else 0, p.get("stop") or "", evs]
 
 
+def d_cols(d, r):
+    if not d:
+        return [""] * 13
+    r = r or {}
+    g = lambda k: "" if d.get(k) is None else d.get(k)
+    return [d["status"], "Y" if d.get("e_aligned") else "N", g("e21"), d["m6"], d["m4"], g("entry"), g("stop"), g("t1"), g("rr1"),
+            r.get("res", ""), "" if r.get("r") is None else r.get("r"), "" if r.get("days") is None else r.get("days"), d.get("why", "")]
+
+
 def write_csv(scans):
     cols = ["date", "nm", "sym", "status", "location_avwap", "momentum_macd", "timing_stoch", "close", "avwap", "dist_pct",
             "minus1sd", "minus2sd", "plus1sd", "plus2sd", "macd_hist", "k", "d", "macd_cross_close", "swing_low", "swing_high",
@@ -395,7 +532,9 @@ def write_csv(scans):
             "next_date", "next_open", "next_high", "next_low", "next_close", "next_chg_pct",
             "A_triggered", "A_stop_touched", "A_t1_touched", "B_invalidated", "B_stop_touched", "B_t1_touched",
             "C_score", "C_long", "C_adx", "C_pdi", "C_mdi", "C_ema8", "C_ema21", "C_vol5", "C_vol20", "C_updown", "C_obv",
-            "C_obv_prev20_high", "C_atr", "C_cross", "C_holding_pct", "C_stop", "C_events", "source"]
+            "C_obv_prev20_high", "C_atr", "C_cross", "C_holding_pct", "C_stop", "C_events",
+            "D2_status", "D2_E_aligned", "D2_ema21", "D2_6mo_pct_month", "D2_4yr_pct_month", "D2_entry", "D2_stop", "D2_t1", "D2_rr1",
+            "D2_result", "D2_result_R", "D2_result_days", "D2_reason", "source"]
     with CSV_OUT.open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols)
@@ -413,7 +552,7 @@ def write_csv(scans):
                         nx.get("date", ""), nx.get("open", ""), nx.get("high", ""), nx.get("low", ""), nx.get("close", ""),
                         nx.get("chg_pct", ""), o("A", "triggered"), o("A", "stop_touched"), o("A", "t1_touched"),
                         o("B", "invalidated"), o("B", "stop_touched"), o("B", "t1_touched"),
-                        *c_cols(s.get("c")), s["source"]])
+                        *c_cols(s.get("c")), *d_cols(s.get("d2"), s.get("d2_res")), s["source"]])
 
 
 if __name__ == "__main__":

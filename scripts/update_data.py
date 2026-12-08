@@ -1,4 +1,4 @@
-"""Fetch daily OHLCV for DBS, OCBC and UOB and update data.json.
+"""Fetch daily OHLCV for the stocks in config.json (+ STI ETF and sector-basket members) and update data.json.
 
 Why not plain yfinance: on some runs yfinance's period="1y" request returned
 data that stopped a few sessions short (e.g. ended 13 Nov while Yahoo already
@@ -21,6 +21,9 @@ from pathlib import Path
 
 CFG = Path(__file__).resolve().parent.parent / "config.json"
 SYMBOLS = list(dict.fromkeys([b["sym"] for b in json.loads(CFG.read_text())["banks"]] + ["ES3.SI"]))  # stocks in config.json + SPDR STI ETF (market filter)
+_CFGJ = json.loads(CFG.read_text())
+SECTOR_SYMBOLS = [x for x in dict.fromkeys(s for g in _CFGJ.get("sectors", {}).values() for s in g) if x not in SYMBOLS]
+SECTOR_KEEP_DAYS = 420                      # ~1 year+ of bars for sector-strength members (kept light)
 KEEP_DAYS = 1500                            # ~4 years + buffer kept in data.json (Regression tab needs 4 years)
 OUT = Path(__file__).resolve().parent.parent / "data.json"
 HOSTS = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]
@@ -106,6 +109,21 @@ def main():
         print(f"{s}: {len(rows)} bars via {src}; last {datetime.fromtimestamp(last[0], timezone.utc).date()} "
               f"O {last[1]} H {last[2]} L {last[3]} C {last[4]}"
               + ("" if last[0] > prev_last else "  (no new bar)"))
+    # Sector-basket members (for sector strength): ~1 year, stored separately so the main charts stay light
+    old_sec = json.loads(OUT.read_text()).get("sector_symbols", {}) if OUT.exists() else {}
+    scut = day_ts((datetime.now(timezone.utc) - timedelta(days=SECTOR_KEEP_DAYS)).date())
+    out["sector_symbols"] = {}
+    for s in SECTOR_SYMBOLS:
+        merged = {r[0]: r for r in old_sec.get(s, [])}
+        try:
+            merged.update(chart(s, "2y")); merged.update(chart(s, "5d")); src = "chart API"
+        except Exception as e:
+            print(f"{s}: sector fetch failed ({e}); keeping existing bars", file=sys.stderr); src = "unchanged"
+        rows = sorted((r for r in merged.values() if r[0] >= scut), key=lambda r: r[0])
+        if rows:
+            out["sector_symbols"][s] = rows
+            print(f"{s}: {len(rows)} sector bars via {src}; last {datetime.fromtimestamp(rows[-1][0], timezone.utc).date()} C {rows[-1][4]}")
+        time.sleep(0.4)
     OUT.write_text(json.dumps(out, separators=(",", ":")))
     print(f"Wrote {OUT}")
     if failures == len(SYMBOLS):
